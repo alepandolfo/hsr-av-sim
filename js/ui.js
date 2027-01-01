@@ -13,13 +13,24 @@ function buildSlotIndexMap() {
   return map;
 }
 
+function findMemosprite(name) {
+  if (MEMOSPRITES[name]) return { key: name, ...MEMOSPRITES[name] };
+  for (const [key, entry] of Object.entries(MEMOSPRITES)) {
+    if (entry.label === name) return { key, ...entry };
+  }
+  return null;
+}
+
+function isMemospriteVisible(sim, name) {
+  const memo = findMemosprite(name);
+  return !memo || !!sim.characters[memo.owner];
+}
+
 function slotClassForCharacter(name, slotMap) {
   if (slotMap[name] !== undefined) return `row-slot-${slotMap[name]}`;
-  if ((name === 'Ica' || name === 'Ica (memosprite)') && slotMap.Hyacine !== undefined) {
-    return `row-slot-${slotMap.Hyacine}`;
-  }
-  if (name === 'Souldragon' && slotMap.DanHengPermansorTerrae !== undefined) {
-    return `row-slot-${slotMap.DanHengPermansorTerrae}`;
+  const memo = findMemosprite(name);
+  if (memo && slotMap[memo.owner] !== undefined) {
+    return `row-slot-${slotMap[memo.owner]}`;
   }
   if (name === 'Infinite Fury' && slotMap.MortenaxBlade !== undefined) {
     return `row-slot-${slotMap.MortenaxBlade}`;
@@ -1223,12 +1234,14 @@ function renderSummaryTable(sim) {
     html+=`<tr class="${cls}"><td class="char-name">${name}</td><td>${c.actionsByCycle[0]||0}</td><td>${c.actionsByCycle[1]||0}</td>
       <td>${c.actionsByCycle[2]||0}</td><td>${c.actionCount}</td><td>${c.actionsUnder300}</td></tr>`;
   }
-  const icaActions = sim.log.filter(e=>e.character==='Ica').length;
-  html+=`<tr class="${slotClassForCharacter('Ica', slotMap)}"><td class="char-name">Ica (memosprite)</td><td colspan="4" class="details">${icaActions} ica_attack(s)</td><td>—</td></tr>`;
-  if (sim.souldragonSummoned) {
+  if (isMemospriteVisible(sim, 'Ica')) {
+    const icaActions = sim.log.filter(e=>e.character==='Ica').length;
+    html+=`<tr class="${slotClassForCharacter('Ica', slotMap)}"><td class="char-name">${MEMOSPRITES.Ica.label}</td><td colspan="4" class="details">${icaActions} ica_attack(s)</td><td>—</td></tr>`;
+  }
+  if (sim.souldragonSummoned && isMemospriteVisible(sim, 'Souldragon')) {
     const sdActions = sim.log.filter(e=>e.character==='Souldragon').length;
     const sdEnhanced = sim.log.filter(e=>e.character==='Souldragon' && e.details.souldragon_enhanced).length;
-    html+=`<tr class="${slotClassForCharacter('Souldragon', slotMap)}"><td class="char-name">Souldragon</td><td colspan="4" class="details">${sdActions} action(s), ${sdEnhanced} enhanced FUA(s)</td><td>—</td></tr>`;
+    html+=`<tr class="${slotClassForCharacter('Souldragon', slotMap)}"><td class="char-name">${MEMOSPRITES.Souldragon.label}</td><td colspan="4" class="details">${sdActions} action(s), ${sdEnhanced} enhanced FUA(s)</td><td>—</td></tr>`;
   }
   const cdActions = sim.log.filter(e=>e.character==='Infinite Fury').length;
   if (cdActions > 0) {
@@ -1368,18 +1381,18 @@ function renderDamageTable(sim) {
       <td class="dmg">${Math.round(d.under300).toLocaleString()}</td></tr>`;
   }
   const ica=sim.damageByCharacter.Ica;
-  if (ica && ica.total>0) {
+  if (ica && ica.total>0 && isMemospriteVisible(sim, 'Ica')) {
     grand.cycle0+=ica.cycle0; grand.cycle1+=ica.cycle1; grand.cycle2+=ica.cycle2; grand.total+=ica.total; grand.under300+=ica.under300;
-    html+=`<tr class="${slotClassForCharacter('Ica', slotMap)}"><td class="char-name">Ica (memosprite)</td><td class="dmg">${Math.round(ica.cycle0).toLocaleString()}</td>
+    html+=`<tr class="${slotClassForCharacter('Ica', slotMap)}"><td class="char-name">${MEMOSPRITES.Ica.label}</td><td class="dmg">${Math.round(ica.cycle0).toLocaleString()}</td>
       <td class="dmg">${Math.round(ica.cycle1).toLocaleString()}</td>
       <td class="dmg">${Math.round(ica.cycle2).toLocaleString()}</td>
       <td class="dmg">${Math.round(ica.total).toLocaleString()}</td>
       <td class="dmg">${Math.round(ica.under300).toLocaleString()}</td></tr>`;
   }
   const sd = sim.damageByCharacter.Souldragon;
-  if (sd && sd.total>0) {
+  if (sd && sd.total>0 && isMemospriteVisible(sim, 'Souldragon')) {
     grand.cycle0+=sd.cycle0; grand.cycle1+=sd.cycle1; grand.cycle2+=sd.cycle2; grand.total+=sd.total; grand.under300+=sd.under300;
-    html+=`<tr class="${slotClassForCharacter('Souldragon', slotMap)}"><td class="char-name">Souldragon</td><td class="dmg">${Math.round(sd.cycle0).toLocaleString()}</td>
+    html+=`<tr class="${slotClassForCharacter('Souldragon', slotMap)}"><td class="char-name">${MEMOSPRITES.Souldragon.label}</td><td class="dmg">${Math.round(sd.cycle0).toLocaleString()}</td>
       <td class="dmg">${Math.round(sd.cycle1).toLocaleString()}</td>
       <td class="dmg">${Math.round(sd.cycle2).toLocaleString()}</td>
       <td class="dmg">${Math.round(sd.total).toLocaleString()}</td>

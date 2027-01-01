@@ -28,6 +28,13 @@ const HIMEKO_PROTOCOL_BY_COMPANION = {
   Sunday: 'verdict',
   DanHengPermansorTerrae: 'verdict',
 };
+// Memosprites: action-log name -> owning playable character and table label.
+// Memosprite rows (action counts, damage) are hidden unless the owner is in the team.
+// Register future memosprites here; slot coloring and visibility follow automatically.
+const MEMOSPRITES = {
+  Ica: { owner: 'Hyacine', label: 'Ica (memosprite)' },
+  Souldragon: { owner: 'DanHengPermansorTerrae', label: 'Souldragon' },
+};
 
 const ELEMENT_OPTIONS = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary'];
 const PATH_OPTIONS = ['Destruction', 'Hunt', 'Erudition', 'Harmony', 'Nihility', 'Preservation', 'Abundance', 'Remembrance', 'Elation'];
