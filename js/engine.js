@@ -36,14 +36,21 @@ class Simulator {
     this.acheronEXEnabled = false;
 
     this.bladeBalefireBindActive = false;
+    this.bladeBalefireBindTurnsLeft = 0;
     this.bladeBalefireDefShred = 0;
     this.bladeBalefireVuln = 0;
     this.bladeZoneResShred = 0;
 
     this.weltEidolon = 0;
     this.weltWeightlessActive = false;
+    this.weltWeightlessTurnsLeft = 0;
+    this.weltWeightlessDelaysThisTurn = 0;
     this.weltSlowActive = false;
+    this.weltSlowTurnsLeft = 0;
+    this.weltImprisonActive = false;
+    this.weltImprisonTurnsLeft = 0;
     this.weltEnsnareActive = false;
+    this.weltEnsnareTurnsLeft = 0;
     this.bladeE1Enabled = false;
     this.bladeE2Enabled = false;
     this.bladeE3Enabled = false;
@@ -89,6 +96,9 @@ class Simulator {
     this.huohuoDpTriggersUsed = 0;
     this.huohuoE1SpdActive = false;
     this.huohuoNofStacks = 0;
+    this.huohuoHorrorStruckActive = false;
+    this.huohuoHorrorStruckTurnsLeft = 0;
+    this.huohuoHorrorStruckAtkShredPct = 0;
 
     this.dhptPresent = false;
     this.dhptEidolon = 0;
@@ -153,14 +163,15 @@ class Simulator {
     this.enemyRes = enemy.res;
     this.enemyLevel = enemy.level;
     this.enemyToughness = enemy.toughness;
-    // Enemy turns are flag-only (no attacks): enemy SPD only schedules opponent
-    // turn markers on the timeline for future DoT / Break / duration hooks.
+    // Enemy turns are flag-only (no attacks): enemy SPD schedules the opponent
+    // turn markers on the timeline; timed debuffs tick down on those turns.
     // enemy.spd is the BASE SPD; effective SPD = base x level multiplier.
     const rawEnemySpd = (enemy.spd === undefined || enemy.spd === null || enemy.spd === '') ? NaN : Number(enemy.spd);
     this.enemyBaseSpd = Number.isFinite(rawEnemySpd) ? Math.max(0, rawEnemySpd) : DEFAULT_ENEMY_SPD;
     this.enemySpd = this.enemyBaseSpd * enemySpdLevelMultiplier(this.enemyLevel);
     this.enemyActionPoints = 0;
     this.enemyTurnCount = 0;
+    this.enemyDelaySinceLastTurnPct = 0;
 
     this.turnAvs = {};
     this.advancesByCharacter = {};
@@ -517,6 +528,27 @@ class Simulator {
     if (ELATION_CHARACTERS.includes(actor.name)) this.updateAhaInstantSpd();
   }
 
+  // Enemy SPD = base x level multiplier x (1 + sum of enemy SPD% modifiers).
+  // Action points are kept unchanged, so the remaining AV is prorated (HSR rule).
+  recomputeEnemySpd() {
+    const base = this.enemyBaseSpd * enemySpdLevelMultiplier(this.enemyLevel);
+    const welt = this.configs.Welt || {};
+    let pct = 0;
+    if (this.weltSlowActive) pct -= (welt.slow_spd_shred_pct ?? 10) / 100;
+    if (this.weltImprisonActive) pct -= (welt.imprison_spd_shred_pct ?? 10) / 100;
+    if (this.weltWeightlessActive) pct -= (welt.weightless_spd_shred_pct ?? 5) / 100;
+    this.enemySpd = base * Math.max(0, 1 + pct);
+  }
+
+  // Action delay: 1% delay = 100 action points (percent of the unit's full turn).
+  delayEnemyAction(pct) {
+    if (!(pct > 0)) return 0;
+    const deduct = pct * ACTION_POINT_PER_PERCENT;
+    this.enemyActionPoints -= deduct;
+    this.enemyDelaySinceLastTurnPct += pct;
+    return deduct;
+  }
+
   notifyHeal(actor, details) {
     this.triggerGearHook('onHeal', actor, details);
   }
@@ -693,19 +725,26 @@ class Simulator {
       });
     }
 
-    // Huohuo: Horror-Struck (-25% enemy ATK) — defensive only; no enemy turns in sim
+    // Huohuo: Horror-Struck (-25% enemy ATK, 2 turns) — the enemy never attacks in the sim,
+    // so the debuff is tracked and logged (applied at battle start, expires on enemy turns).
     if (this.characters.Huohuo && this.configs.Huohuo.technique_used) {
+      const buffs = this.configs.Huohuo.huohuo_buffs || {};
+      const pct = buffs.technique_atk_shred_pct ?? 25;
+      this.huohuoHorrorStruckActive = true;
+      this.huohuoHorrorStruckTurnsLeft = buffs.technique_duration || 2;
+      this.huohuoHorrorStruckAtkShredPct = pct;
       this.pushLog({
         globalAv: 0, cycle: 0, character: 'Huohuo', action: 'technique',
         sp: this.skillPoints, nextAv: this.nextAvOf('Huohuo'),
-        details: { technique: 'fiend_impeachment_of_evil', note: 'enemy ATK -25%; no enemy turns' },
+        details: { technique: 'fiend_impeachment_of_evil', horror_struck: `ATK -${pct}% (${this.huohuoHorrorStruckTurnsLeft}t)` },
       });
     }
 
-    // Welt: Gravitational Imprisonment — Imprison on entering combat (no damage in sim)
+    // Welt: Gravitational Imprisonment — Imprison 1 turn on entering combat (no damage in sim):
+    // action delayed 20% and SPD -10%.
     if (this.characters.Welt && this.configs.Welt.technique_used) {
-      const details = { technique: 'gravitational_imprisonment', imprison: true,
-        note: 'Imprison 1 turn; no enemy turns' };
+      const details = { technique: 'gravitational_imprisonment' };
+      this.weltApplyImprison(this.configs.Welt.technique_imprison_delay_pct ?? 20, details);
       this.applyDebuff('Welt_technique', details);
       this.pushLog({
         globalAv: 0, cycle: 0, character: 'Welt', action: 'technique',
@@ -822,12 +861,16 @@ class Simulator {
   }
 
   // Opponent turn flag: the enemy never attacks, deals damage or changes SP.
-  // It only resets its own action points and logs a turn marker so future DoT,
-  // Weakness Break and duration effects can hook into enemy turns.
+  // It resets its action points, logs a turn marker and ticks down the debuffs
+  // applied to it (HSR rule: statuses on the active unit decrement when its turn ends).
   processEnemyTurn(cycle) {
     const av = Math.round(this.globalAv * 10) / 10;
     this.enemyActionPoints = 0;
     this.enemyTurnCount += 1;
+    const delayedPct = this.enemyDelaySinceLastTurnPct;
+    this.enemyDelaySinceLastTurnPct = 0;
+    const expired = this.tickEnemyDebuffs();
+    const remaining = this.enemyDebuffsRemaining();
     this.pushLog({
       globalAv: av,
       cycle,
@@ -840,9 +883,93 @@ class Simulator {
         enemy_spd: Math.round(this.enemySpd * 10) / 10,
         enemy_base_spd: Math.round(this.enemyBaseSpd * 10) / 10,
         spd_mult: enemySpdLevelMultiplier(this.enemyLevel),
+        delayed_pct: delayedPct || undefined,
+        debuffs_expired: expired.length ? expired : undefined,
+        debuffs_remaining: Object.keys(remaining).length ? remaining : undefined,
       },
     });
     this.resetDebuffBudget();
+  }
+
+  // Ticks every timed debuff on the enemy at the end of its turn.
+  // Weightless' 8-per-turn action-delay counter also resets here.
+  tickEnemyDebuffs() {
+    const expired = [];
+    this.weltWeightlessDelaysThisTurn = 0;
+    if (this.enemyDmgTakenDebuffTurnsLeft > 0) {
+      this.enemyDmgTakenDebuffTurnsLeft--;
+      if (this.enemyDmgTakenDebuffTurnsLeft <= 0) {
+        this.enemyDmgTakenDebuffTurnsLeft = 0;
+        this.enemyDmgTakenDebuff = 0;
+        expired.push('Hyacine LC DMG Taken');
+      }
+    }
+    let spdChanged = false;
+    if (this.weltSlowActive) {
+      this.weltSlowTurnsLeft--;
+      if (this.weltSlowTurnsLeft <= 0) {
+        this.weltSlowActive = false;
+        this.weltSlowTurnsLeft = 0;
+        spdChanged = true;
+        expired.push('Slow');
+      }
+    }
+    if (this.weltImprisonActive) {
+      this.weltImprisonTurnsLeft--;
+      if (this.weltImprisonTurnsLeft <= 0) {
+        this.weltImprisonActive = false;
+        this.weltImprisonTurnsLeft = 0;
+        spdChanged = true;
+        expired.push('Imprison');
+      }
+    }
+    if (this.weltWeightlessActive) {
+      this.weltWeightlessTurnsLeft--;
+      if (this.weltWeightlessTurnsLeft <= 0) {
+        this.weltWeightlessActive = false;
+        this.weltWeightlessTurnsLeft = 0;
+        spdChanged = true;
+        expired.push('Weightless');
+      }
+    }
+    if (this.weltEnsnareActive) {
+      this.weltEnsnareTurnsLeft--;
+      if (this.weltEnsnareTurnsLeft <= 0) {
+        this.weltEnsnareActive = false;
+        this.weltEnsnareTurnsLeft = 0;
+        expired.push('Ensnare');
+      }
+    }
+    if (this.bladeBalefireBindActive) {
+      this.bladeBalefireBindTurnsLeft--;
+      if (this.bladeBalefireBindTurnsLeft <= 0) {
+        this.bladeBalefireBindActive = false;
+        this.bladeBalefireBindTurnsLeft = 0;
+        expired.push('Balefire Bind');
+      }
+    }
+    if (this.huohuoHorrorStruckActive) {
+      this.huohuoHorrorStruckTurnsLeft--;
+      if (this.huohuoHorrorStruckTurnsLeft <= 0) {
+        this.huohuoHorrorStruckActive = false;
+        this.huohuoHorrorStruckTurnsLeft = 0;
+        expired.push('Horror-Struck (-25% ATK)');
+      }
+    }
+    if (spdChanged) this.recomputeEnemySpd();
+    return expired;
+  }
+
+  enemyDebuffsRemaining() {
+    const out = {};
+    if (this.enemyDmgTakenDebuffTurnsLeft > 0) out['Hyacine LC'] = this.enemyDmgTakenDebuffTurnsLeft;
+    if (this.weltSlowActive) out['Slow'] = this.weltSlowTurnsLeft;
+    if (this.weltImprisonActive) out['Imprison'] = this.weltImprisonTurnsLeft;
+    if (this.weltWeightlessActive) out['Weightless'] = this.weltWeightlessTurnsLeft;
+    if (this.weltEnsnareActive) out['Ensnare'] = this.weltEnsnareTurnsLeft;
+    if (this.bladeBalefireBindActive) out['Balefire Bind'] = this.bladeBalefireBindTurnsLeft;
+    if (this.huohuoHorrorStruckActive) out['Horror-Struck'] = this.huohuoHorrorStruckTurnsLeft;
+    return out;
   }
 
   processTurn(actor) {
@@ -900,10 +1027,6 @@ class Simulator {
       if (this.icaTalentTurnsLeft > 0) {
         this.icaTalentTurnsLeft--;
         if (this.icaTalentTurnsLeft <= 0) this.icaTalentStacks = 0;
-      }
-      if (this.enemyDmgTakenDebuffTurnsLeft > 0) {
-        this.enemyDmgTakenDebuffTurnsLeft--;
-        if (this.enemyDmgTakenDebuffTurnsLeft <= 0) this.enemyDmgTakenDebuff = 0;
       }
     }
 
@@ -1997,7 +2120,7 @@ class Simulator {
       if (actor.name==='MortenaxBlade') {
         if (!this.zoneActive) {
           this.zoneActive = true;
-          this.bladeBalefireBindActive = true;
+          this.applyBalefireBind();
           details.zone_activated = true;
           details.balefire_bind = `-${Math.round(this.bladeBalefireDefShred*100)}% DEF / +${Math.round(this.bladeBalefireVuln*100)}% vuln`;
           // HP is consumed to deploy the Zone, before it becomes active -> no E6 Charge.
@@ -2006,7 +2129,7 @@ class Simulator {
           this.activateCountdown();
           details.countdown_started = true;
         } else {
-          this.bladeBalefireBindActive = true;
+          this.applyBalefireBind();
           dmg = this.baseDamage(actor, data.abilities.ult.enhanced_mult || 3.50);
           details.ult_form = 'tenax_per_ignem';
         }
@@ -2131,8 +2254,11 @@ class Simulator {
       details.e1_heal_added = Math.round(heal);
     }
     if (this.zoneActive && this.characters.MortenaxBlade) {
-      this.bladeBalefireBindActive = true;
+      // Talent "All Karma Comes Due": re-inflicts/refreshes Balefire Bind (2 turns).
+      this.applyBalefireBind();
     }
+    // Welt Weightless: each ally attack on the enemy delays its action (4%, up to 8 per enemy turn).
+    if (this.weltWeightlessActive) this.weltWeightlessOnAllyAttack();
     this.aventurineAllyAttackTrigger(actor, {...details}, depth, source);
     if (this.characters.Ashveil) this.ashveilBaitTrigger(actor, {...details}, depth, source);
     if (this.characters.MortenaxBlade && this.zoneActive) this.mortenaxChargeGain(actor, {...details}, depth, source);

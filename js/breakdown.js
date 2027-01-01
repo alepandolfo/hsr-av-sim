@@ -133,14 +133,16 @@ Object.assign(Simulator.prototype, {
 
     // Enemy debuffs / status
     if (this.ashveilBaitActive) add('Enemy', 'Debuff', 'Bait', `-${pctShort(this.ashveilBaitDefShred)} DEF`, null, null);
-    if (this.bladeBalefireBindActive) add('Enemy', 'Debuff', 'Balefire Bind', `-${pctShort(this.bladeBalefireDefShred)} DEF / +${pctShort(this.bladeBalefireVuln)} DMG taken`, null, null);
+    if (this.bladeBalefireBindActive) add('Enemy', 'Debuff', 'Balefire Bind', `-${pctShort(this.bladeBalefireDefShred)} DEF / +${pctShort(this.bladeBalefireVuln)} DMG taken`, this.bladeBalefireBindTurnsLeft, null);
     if (this.weltWeightlessActive) {
-      add('Enemy', 'Debuff', 'Weightless', `-${welt?.weightless_def_shred_pct ?? 40}% DEF${this.weltEidolon >= 4 ? ` / -${welt?.e4_res_shred_pct ?? 30}% RES` : ''}`, null, null);
+      add('Enemy', 'Debuff', 'Weightless', `-${welt?.weightless_def_shred_pct ?? 40}% DEF / -${welt?.weightless_spd_shred_pct ?? 5}% SPD${this.weltEidolon >= 4 ? ` / -${welt?.e4_res_shred_pct ?? 30}% RES` : ''}`, this.weltWeightlessTurnsLeft, null);
     }
-    if (this.weltSlowActive) add('Enemy', 'Debuff', 'Slow', 'Gates Welt Talent / A2 / Boundless Choreo', null, null);
-    if (this.weltEnsnareActive) add('Enemy', 'Debuff', 'Pearls of Sweat · Ensnare', `-${welt?.lc_ensnare_def_shred_pct ?? 0}% DEF`, null, null);
+    if (this.weltSlowActive) add('Enemy', 'Debuff', 'Slow', `-${welt?.slow_spd_shred_pct ?? 10}% SPD; gates Welt Talent / A2 / Boundless Choreo`, this.weltSlowTurnsLeft, null);
+    if (this.weltImprisonActive) add('Enemy', 'Debuff', 'Imprison', `-${welt?.imprison_spd_shred_pct ?? 10}% SPD / action delayed`, this.weltImprisonTurnsLeft, null);
+    if (this.weltEnsnareActive) add('Enemy', 'Debuff', 'Pearls of Sweat · Ensnare', `-${welt?.lc_ensnare_def_shred_pct ?? 0}% DEF`, this.weltEnsnareTurnsLeft, null);
     if (this.acheronUltResShredActive) add('Enemy', 'Debuff', 'Acheron · Ult RES Shred', `-${ach?.ult_res_shred ?? 20}% RES`, null, null);
     if (this.enemyDmgTakenDebuff > 0) add('Enemy', 'Debuff', 'Hyacine · LC DMG Taken', `+${pctShort(this.enemyDmgTakenDebuff)} DMG taken`, this.enemyDmgTakenDebuffTurnsLeft, null);
+    if (this.huohuoHorrorStruckActive) add('Enemy', 'Debuff', 'Huohuo · Horror-Struck', `-${this.huohuoHorrorStruckAtkShredPct ?? 25}% ATK (no effect: enemy never attacks)`, this.huohuoHorrorStruckTurnsLeft, null);
     if (this.ashveilE1Enabled && this.ashveilE1Vuln > 0) add('Enemy', 'Debuff', this.ashveilE1LowHp ? 'Ashveil · E1 (enemy <= 50% HP)' : 'Ashveil · E1', `+${pctShort(this.ashveilE1Vuln)} DMG taken (all enemies)`, null, null);
     if (this.ashveilBaitActive && this.ashveilE6Enabled) add('Enemy', 'Debuff', 'Ashveil · E6 (Bait active)', `-${ash?.e6_res_shred_pct ?? 20}% All-Type RES`, null, null);
     if (this.zoneActive && this.bladeE1Enabled && this.bladeZoneResShred > 0) {

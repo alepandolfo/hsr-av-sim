@@ -15,13 +15,21 @@ Object.assign(Simulator.prototype, {
     this.countdownActionPoints -= deductPoints;
   },
 
+  // Balefire Bind: applied by the Ultimate and re-applied by the Talent on every ally
+  // attack while the Zone is active; lasts 2 turns on the enemy and is NOT removed
+  // when the Zone is dispelled (it only expires on the enemy's turn).
+  applyBalefireBind() {
+    if (!this.configs.MortenaxBlade) return;
+    this.bladeBalefireBindActive = true;
+    this.bladeBalefireBindTurnsLeft = this.configs.MortenaxBlade.balefire_bind_duration || 2;
+  },
+
   processCountdownTurn(cycle) {
     const details = {event: 'countdown_fired'};
     this.countdownActive = false;
     this.countdownActionPoints = 0;
     if (this.zoneActive) {
       this.zoneActive = false;
-      this.bladeBalefireBindActive = false;
       details.zone_dispelled = true;
     }
     this.pushLog({

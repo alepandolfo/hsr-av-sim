@@ -1,8 +1,10 @@
 // Character kit: welt (post-4.2 "Novaflare")
 // Model notes:
-// - No enemy turns in the sim: Slow / Imprison / Weightless / Ensnare are modeled as
-//   permanent booleans. They only gate debuff-based effects (Talent, E1/E4, A2,
-//   Boundless Choreo, Acheron's Slashed Dream from applyDebuff).
+// - Enemy turns are flag-only markers: enemy debuffs tick down at the end of the
+//   enemy's turn. Slow / Imprison / Weightless also modify enemy SPD (SPD% debuffs),
+//   and Imprison (Ult 12%, Technique 20%) and Weightless attacks (4%, up to 8 per
+//   enemy turn) delay the enemy's action. Weightless counts one trigger per ally
+//   attack on the enemy (the sim treats each ally attack action as one hit).
 // - Debuffs always land (no Effect RES / RNG): 75% Skill Slow, Pearls Ensnare chance.
 // - Weightless is applied before the Ultimate's own damage (debuffs resolve before the
 //   damage calculation), so E1 also triggers on the Ultimate that creates it.
@@ -67,8 +69,53 @@ Object.assign(Simulator.prototype, {
     const data = this.configs.Welt;
     if ((data.lc_ensnare_chance || 0) <= 0) return;
     this.weltEnsnareActive = true;
+    this.weltEnsnareTurnsLeft = data.ensnare_duration || 1;
     details.ensnare = true;
     this.applyDebuff('Welt_ensnare', details);
+  },
+
+  // Skill Slow: SPD -10% for 2 turns (debuffs always land in this sim).
+  weltApplySlow(details) {
+    const data = this.configs.Welt;
+    const wasActive = this.weltSlowActive;
+    this.weltSlowActive = true;
+    this.weltSlowTurnsLeft = data.slow_duration || 2;
+    this.recomputeEnemySpd();
+    if (details) {
+      if (!wasActive) details.welt_slow = true;
+      else details.welt_slow_refreshed = true;
+    }
+  },
+
+  // Ultimate Weightless: DEF -40%, SPD -5%, lasts 2 turns.
+  weltApplyWeightless(details) {
+    const data = this.configs.Welt;
+    const wasActive = this.weltWeightlessActive;
+    this.weltWeightlessActive = true;
+    this.weltWeightlessTurnsLeft = data.weightless_duration || 2;
+    this.recomputeEnemySpd();
+    if (details && !wasActive) details.weightless = true;
+  },
+
+  // Imprison: 1 turn, action delayed by pct (Ult 12%, Technique 20%) and SPD -10%.
+  weltApplyImprison(delayPct, details) {
+    const data = this.configs.Welt;
+    this.weltImprisonActive = true;
+    this.weltImprisonTurnsLeft = data.imprison_duration || 1;
+    const delayed = this.delayEnemyAction(delayPct);
+    this.recomputeEnemySpd();
+    if (details) {
+      details.imprison = true;
+      if (delayed > 0) details.enemy_action_delay = `+${delayPct}%`;
+    }
+  },
+
+  // Weightless: each attack on the enemy delays its action by 4%, up to 8 times per enemy turn.
+  weltWeightlessOnAllyAttack() {
+    const data = this.configs.Welt || {};
+    if (this.weltWeightlessDelaysThisTurn >= (data.weightless_delay_max_per_turn ?? 8)) return;
+    this.weltWeightlessDelaysThisTurn++;
+    this.delayEnemyAction(data.weightless_delay_pct ?? 4);
   },
 
   weltAttack(actor, kind, details) {
@@ -90,10 +137,8 @@ Object.assign(Simulator.prototype, {
         talentProcs++;
       }
       // The Skill's Slow is an on-hit effect and lands after that hit's own damage.
-      if (kind === 'skill' && !this.weltSlowActive) {
-        this.weltSlowActive = true;
-        details.welt_slow = true;
-      }
+      // Re-applying it refreshes the 2-turn duration.
+      if (kind === 'skill' && h === 0) this.weltApplySlow(details);
     }
 
     // A4 Judgment: +1 Additional DMG instance (80% of Basic / 120% of Skill multiplier).
@@ -116,11 +161,8 @@ Object.assign(Simulator.prototype, {
   weltUlt(actor, details) {
     const data = this.configs.Welt;
     // Weightless + Imprison land with the Ultimate, before its damage resolves.
-    if (!this.weltWeightlessActive) {
-      this.weltWeightlessActive = true;
-      details.weightless = true;
-    }
-    details.imprison = true;
+    this.weltApplyWeightless(details);
+    this.weltApplyImprison(data.imprison_delay_pct ?? 12, details);
     this.applyDebuff('Welt_ult', details);
 
     this.weltGainA2(actor, details);

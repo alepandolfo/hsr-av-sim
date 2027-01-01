@@ -922,6 +922,12 @@ function formatDetails(e) {
         : '';
       parts.push(`SPD <span class="d-hi">${d.enemy_spd}</span>${base}`);
     }
+    if (d.delayed_pct) parts.push(`Delayed +${Math.round(d.delayed_pct * 10) / 10}%`);
+    if (d.debuffs_expired && d.debuffs_expired.length) parts.push(`Expired: ${d.debuffs_expired.join(', ')}`);
+    if (d.debuffs_remaining) {
+      const rem = Object.entries(d.debuffs_remaining).map(([k, v]) => `${k} ${v}t`).join(', ');
+      if (rem) parts.push(`Left: ${rem}`);
+    }
     return parts.join('<span class="d-sep">·</span>');
   }
   if (e.action === 'technique') {
@@ -937,6 +943,9 @@ function formatDetails(e) {
     if (d.himeko_semaphore !== undefined) parts.push(`Semaphore ${d.himeko_semaphore}t`);
     if (d.himeko_technique_energy !== undefined) parts.push(`Skill E +${d.himeko_technique_energy}`);
     if (d.energy !== undefined) parts.push(`E ${d.energy}`);
+    if (d.imprison) parts.push('Imprison');
+    if (d.enemy_action_delay) parts.push(`Delay ${d.enemy_action_delay}`);
+    if (d.horror_struck) parts.push(`Horror-Struck ${d.horror_struck}`);
     if (d.note) parts.push(d.note);
     return parts.join('<span class="d-sep">·</span>');
   }
@@ -1110,7 +1119,9 @@ function formatDetails(e) {
   if (d.a2_start_energy) parts.push(`A2 +${d.a2_start_energy} E`);
   if (d.weightless) parts.push('<span class="d-hi">Weightless</span>');
   if (d.welt_slow) parts.push('Slow');
+  else if (d.welt_slow_refreshed) parts.push('Slow refresh');
   if (d.imprison) parts.push('Imprison');
+  if (d.enemy_action_delay) parts.push(`Delay ${d.enemy_action_delay}`);
   if (d.ensnare) parts.push('Ensnare');
   if (d.talent_procs !== undefined) parts.push(`Talent ×${d.talent_procs}`);
   if (d.a4_dmg !== undefined) parts.push(`A4 +${fmtNum(d.a4_dmg)}`);
