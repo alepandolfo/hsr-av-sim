@@ -36,7 +36,10 @@ function buildSlots() {
     div.className = `slot slot-${i}`;
     div.dataset.slot = i;
     div.innerHTML = `
-      <h3><span class="slot-dot" style="background:${SLOT_COLORS[i]}"></span>Slot ${i+1}</h3>
+      <div class="slot-head">
+        <h3><span class="slot-dot" style="background:${SLOT_COLORS[i]}"></span>Slot ${i+1}</h3>
+        <button type="button" class="secondary slot-save-btn" id="save-build-btn-${i}" onclick="saveCharacterBuild(${i})" title="Save build" aria-label="Save build">&#128190;</button>
+      </div>
       <div class="char-picker-field">
         <span class="field-label">Character</span>
         <input type="hidden" id="char-${i}">
@@ -104,15 +107,15 @@ function buildSlots() {
         </div>
       </div>
       <div id="technique-wrap-${i}" class="hidden">
-        <label class="checkbox-label"><input type="checkbox" id="technique-${i}">Technique Used</label>
+        <label class="checkbox-label tech-toggle"><span>Technique Used</span><input type="checkbox" id="technique-${i}"></label>
       </div>
+      <div id="exclusive-sep-${i}" class="slot-sep hidden"></div>
       <div id="ashveil-e1-wrap-${i}" class="hidden">
         <label class="checkbox-label" title="Ashveil E1: if enabled, enemies at <=50% HP take 36% increased DMG (otherwise 24%)."><input type="checkbox" id="ashveil-e1-lowhp-${i}">E1: enemy &lt;= 50% HP (36%)</label>
       </div>
       <div id="himeko-enemies-wrap-${i}" class="hidden">
         <label title="Decimation Charge: enemies hit by each damaging ally action (default 3).">Himeko Decimation Enemies<input type="number" id="himekoenemies-${i}" min="1" step="1" value="3"></label>
       </div>
-      <button type="button" class="secondary slot-save-btn" id="save-build-btn-${i}" onclick="saveCharacterBuild(${i})">Save Build</button>
     `;
     slotsContainer.appendChild(div);
   }
@@ -135,6 +138,15 @@ function updateAshveilE1Visibility(i) {
   const isAshveilE1 = document.getElementById(`char-${i}`).value === 'Ashveil'
     && (parseInt(document.getElementById(`eidolon-${i}`).value, 10) || 0) >= 1;
   wrap.classList.toggle('hidden', !isAshveilE1);
+  updateExclusiveSeparator(i);
+}
+
+function updateExclusiveSeparator(i) {
+  const sep = document.getElementById(`exclusive-sep-${i}`);
+  if (!sep) return;
+  const anyVisible = ['ashveil-e1-wrap', 'himeko-enemies-wrap']
+    .some(id => !document.getElementById(`${id}-${i}`).classList.contains('hidden'));
+  sep.classList.toggle('hidden', !anyVisible);
 }
 
 function onCharacterChange(i) {
@@ -153,6 +165,8 @@ function onCharacterChange(i) {
   sdWrap.classList.add('hidden');
   const errWrap = document.getElementById(`err-wrap-${i}`);
   errWrap.classList.add('hidden');
+  const errInput = document.getElementById(`err-${i}`);
+  errInput.disabled = false;
   const energyWrap = document.getElementById(`energypct-wrap-${i}`);
   energyWrap.classList.add('hidden');
   const himekoEnemiesWrap = document.getElementById(`himeko-enemies-wrap-${i}`);
@@ -185,6 +199,8 @@ function onCharacterChange(i) {
   document.getElementById(`err-${i}`).value = Math.round((1 + (data.err || 0)) * 1000) / 10;
   document.getElementById(`energypct-${i}`).value = data.energy_start_pct ?? '';
   if (name === 'Acheron') {
+    errWrap.classList.remove('hidden');
+    errInput.disabled = true;
     sdWrap.classList.remove('hidden');
     document.getElementById(`sdstart-${i}`).value = data.slashed_dream_start ?? '';
   } else {
@@ -673,7 +689,9 @@ function updateSlotSavedIndicator(i, builds) {
   const map = builds || readCharacterBuilds();
   const saved = name ? map[name] : null;
   const equal = !!saved && typeof saved === 'object' && slotMatchesBuild(collectSlotState(i), saved);
-  btn.textContent = equal ? '✓ Saved' : 'Save Build';
+  const label = equal ? 'Build saved' : 'Save build';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
   btn.classList.toggle('saved', equal);
 }
 
