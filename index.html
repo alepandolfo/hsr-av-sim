@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HSR AV + Damage Simulator</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<h1>HSR Action Value + Damage Simulator</h1>
+<div class="sub">3 MoC cycles (350 AV). Ultimates off-timeline. SP clamped [0, 5] (dynamic: 7 with Sparkle, 8 with Sparkle E4). No enemy turns. Stats = out-of-combat menu (unconditional 2pc/LC stats included; conditional/in-combat bonuses calculated by sim). Damage = CR-expected average.</div>
+
+<div class="topbar">
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="builds" onclick="switchTab('builds')">Builds</button>
+    <button class="tab" data-tab="log" onclick="switchTab('log')">Action Log</button>
+    <button class="tab" data-tab="summary" onclick="switchTab('summary')">Action Count &amp; Turn/SPD</button>
+    <button class="tab" data-tab="damage" onclick="switchTab('damage')">Damage</button>
+  </div>
+  <div class="topbar-actions">
+    <button class="secondary" onclick="loadDefault()">Load Default Team</button>
+    <button class="secondary" onclick="saveBuilds()">Save Builds</button>
+    <button class="secondary" onclick="saveDefaultTeam()">Save Default Team</button>
+    <button class="secondary" onclick="restoreFactoryDefault()">Restore Factory Default</button>
+    <button class="calc-btn" onclick="calculate()">Calculate</button>
+  </div>
+</div>
+
+<div id="tab-builds" class="tab-panel active">
+  <div class="slots" id="slots"></div>
+
+  <div class="panels">
+    <div class="panel">
+      <h3>Enemy</h3>
+      <div class="row-3">
+        <label>DEF<input type="number" id="enemy-def" value="1000" step="1" min="0"></label>
+        <label>RES %<input type="number" id="enemy-res" value="20" step="1" min="0" max="100"></label>
+        <label>Level<input type="number" id="enemy-level" value="95" step="1" min="1"></label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label>Toughness (reserved)<input type="number" id="enemy-toughness" value="360" step="1" min="0"></label>
+        <label>&nbsp;</label>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Aha Instant (team-wide)</h3>
+      <label>Aha Instant Base SPD
+        <select id="aha-base-spd">
+          <option value="80">80 (base)</option>
+          <option value="94">94 (Aeon Aha)</option>
+          <option value="106" selected>106 (Aeon Aha + LC)</option>
+        </select>
+      </label>
+      <div class="details" style="margin-top:6px">
+        Final SPD = base + fastest Elation SPD/5 + 2nd/10 + 3rd/20 + 4th/40 (+ A4 bonus)
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-log" class="tab-panel">
+  <h2>Action Log</h2>
+  <div id="actionTable"><div class="empty-hint">Click <strong>Calculate</strong> to run the simulation.</div></div>
+</div>
+
+<div id="tab-summary" class="tab-panel">
+  <h2>Action Count Summary</h2>
+  <div id="summaryTable"><div class="empty-hint">Click <strong>Calculate</strong> to run the simulation.</div></div>
+  <h2>Turn Count &amp; Speed Needed for Extra Turn</h2>
+  <div id="turnSpeedTable"><div class="empty-hint">Click <strong>Calculate</strong> to run the simulation.</div></div>
+</div>
+
+<div id="tab-damage" class="tab-panel">
+  <h2>Damage Summary</h2>
+  <div id="damageTable"><div class="empty-hint">Click <strong>Calculate</strong> to run the simulation.</div></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/defaults.js"></script>
+<script src="js/relics.js"></script>
+<script src="js/ornaments.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/kits/acheron.js"></script>
+<script src="js/kits/ashveil.js"></script>
+<script src="js/kits/mortenax_blade.js"></script>
+<script src="js/kits/hyacine.js"></script>
+<script src="js/kits/huohuo.js"></script>
+<script src="js/kits/aventurine_waveflair.js"></script>
+<script src="js/kits/welt.js"></script>
+<script src="js/kits/dan_heng_permansor_terrae.js"></script>
+<script src="js/kits/sparkle.js"></script>
+<script src="js/kits/sunday.js"></script>
+<script src="js/kits/himeko_nova.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/breakdown.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+// Factory default state in JSON format. Used when no saved state exists in localStorage.
+const DEFAULT_STATE = {
+  slots: [
+    {
+      char: 'Acheron',
+      hp: 3167, atk: 4138, def: 954, spd: 105.3,
+      cr: 66.8, cd: 194.8, breakeffect: 5.8, healboost: 0, dmgbonus: 0,
+      err: 100, ehr: 17.7, effectres: 15.9,
+      eidolon: 1, ex: true, ultprio: 0,
+      lc: 0, s: 1,
+      relic: 'Eagle4pc', ornament: 'Izumo2pc',
+      energypct: '', sdstart: 5, technique: false,
+    },
+    {
+      char: 'Ashveil',
+      hp: 2774, atk: 3043, def: 1144, spd: 135.6,
+      cr: 79, cd: 134.6, breakeffect: 0, healboost: 0, dmgbonus: 53.2,
+      err: 100, ehr: 23.3, effectres: 12.9,
+      eidolon: 0, ex: false, ultprio: 0,
+      lc: 0, s: 1,
+      relic: 'Eagle4pc', ornament: 'ConvergingStars2pc',
+      energypct: 0, sdstart: '', technique: false,
+    },
+    {
+      char: 'MortenaxBlade',
+      hp: 5228, atk: 0, def: 956, spd: 174,
+      cr: 61.3, cd: 79.1, breakeffect: 27.8, healboost: 0, dmgbonus: 22.4,
+      err: 124.4, ehr: 40, effectres: 7.3,
+      eidolon: 1, ex: false, ultprio: 0,
+      lc: 0, s: 5,
+      relic: 'Eagle4pc', ornament: 'Vonwacq2pc',
+      energypct: 0.75, sdstart: '', technique: false,
+    },
+    {
+      char: 'Hyacine',
+      hp: 4610, atk: 0, def: 1365, spd: 208.2,
+      cr: 10.5, cd: 83.6, breakeffect: 39.5, healboost: 34.5, dmgbonus: 0,
+      err: 119.4, ehr: 15.1, effectres: 42.1,
+      eidolon: 0, ex: false, ultprio: 0,
+      lc: 0, s: 1,
+      relic: 'WarriorGoddess4pc', ornament: 'GiantTree2pc',
+      energypct: 0, sdstart: '', technique: false,
+    },
+  ],
+  enemy: { def: 1000, res: 20, level: 95, toughness: 360 },
+  ahaBaseSpd: 106,
+};
