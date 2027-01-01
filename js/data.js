@@ -32,6 +32,20 @@ const HIMEKO_PROTOCOL_BY_COMPANION = {
 const ELEMENT_OPTIONS = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary'];
 const PATH_OPTIONS = ['Destruction', 'Hunt', 'Erudition', 'Harmony', 'Nihility', 'Preservation', 'Abundance', 'Remembrance', 'Elation'];
 
+// Toughness Reduction data (data only: break / Weakness Break DMG is not calculated yet).
+// Values use the in-game "Actual" scale (same scale as enemy.toughness = 360): basic ATK 30,
+// Skill 60, Ultimate 90; Fandom / gachabase "In-Game" values x3. Each attack may carry a `toughness` object:
+//   total            = total Toughness Reduction of one use on one target (all hits/bounces on it)
+//   main / adjacent  = primary and adjacent hits (Blast)
+//   bounce / bounces = per-bounce hit and number of bounces
+//   per_hit / hits   = per-hit value and number of hits (multi-hit single target)
+//   ignores_weakness = reduces Toughness regardless of Weakness Type
+// Some kits also keep the toughness next to the damage data they use: `technique_toughness` (character
+// level, technique entry attack), `ex1_followup.toughness`, `talent.toughness`, `ica.toughness`,
+// `elation_skill.toughness` / `all_in_toughness` and `dhpt_buffs.ult_fua_toughness`.
+// Absent `toughness` = ability deals no damage / no Toughness Reduction.
+// Additional DMG instances (not an attack) have 0 Toughness Reduction.
+
 const CHARACTER_LIBRARY = {
   Acheron: {
     display_name:'Acheron', element:'Lightning', path:'Nihility', default_relic:'Eagle4pc', default_ornament:'Izumo2pc',
@@ -49,12 +63,19 @@ const CHARACTER_LIBRARY = {
     thunder_core_dmg_per_stack:30, thunder_core_max_stacks:3, thunder_core_duration:3,
     stygian_resurge_bounces:6, stygian_resurge_mult:0.25,
     technique_used:false, ex_enabled:true,
+    technique_toughness:{total:60, ignores_weakness:true},
     abilities:{
-      basic:{sp_gain:1, mult:1.0, lvl7_mult:1.10},
-      skill:{slashed_dream:1, sp_gain:-1, mult:1.6, lvl12_mult:1.76},
-      ult:{energy_cost:0, rainblade_mult:0.24, lvl12_rainblade_mult:0.259, stygian_mult:1.20, lvl12_stygian_mult:1.30},
+      basic:{sp_gain:1, mult:1.0, lvl7_mult:1.10,
+        toughness:{total:30, ignores_weakness_at_e6:true}},
+      skill:{slashed_dream:1, sp_gain:-1, mult:1.6, lvl12_mult:1.76,
+        toughness:{main:60, adjacent:30, total:60, ignores_weakness_at_e6:true}},
+      ult:{energy_cost:0, rainblade_mult:0.24, lvl12_rainblade_mult:0.259, stygian_mult:1.20, lvl12_stygian_mult:1.30,
+        toughness:{rainblade_main:15, rainblade_aoe:15, stygian:15, stygian_bounce:0,
+          total_main:105, total_other:60, ignores_weakness:true}},
     },
-    ex1_followup:{slashed_dream_gain:1, crimson_knot_gain:1, mult_main:3.0, bounces:6, mult_bounce:0.8},
+    // EX1 counts as Ultimate DMG by its own ability (ignores Weakness); bounce hits do not reduce Toughness.
+    ex1_followup:{slashed_dream_gain:1, crimson_knot_gain:1, mult_main:3.0, bounces:6, mult_bounce:0.8,
+      toughness:{main:30, bounce:0, bounces:6, total:30, ignores_weakness:true}},
   },
   Ashveil: {
     display_name:'Ashveil', element:'Lightning', path:'Hunt', default_relic:'Eagle4pc', default_ornament:'ConvergingStars2pc',
@@ -63,13 +84,17 @@ const CHARACTER_LIBRARY = {
     gluttony_start:0, gluttony_max:12,
     has_vonwacq:false, ult_priority:0,
     technique_used:false,
+    technique_toughness:{total:0}, // Technique DMG (100% ATK) has no Toughness Reduction
     atk:3043, hp:2774, def:1144, cr:79, cd:134.6, ehr:23.3, break_effect:0, dmg_bonus:53.2, effect_res:12.9,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0},
-      skill:{energy_gain:30, sp_gain:-1, gluttony_gain:1, mult:2.0, bait_bonus_mult:1.0},
-      ult:{energy_cost:150, energy_gain:5, charge_gain:3, mult:4.0},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, toughness:{total:30}},
+      skill:{energy_gain:30, sp_gain:-1, gluttony_gain:1, mult:2.0, bait_bonus_mult:1.0, toughness:{total:60}},
+      ult:{energy_cost:150, energy_gain:5, charge_gain:3, mult:4.0, toughness:{total:90}},
     },
-    talent:{bait_energy:8, charge_cost:1, gluttony_gain:2, mult:2.0},
+    // Talent FUA (also the enhanced FUA launched by the Ultimate): 15 on the base hit; the extra
+    // 200% hits from consuming Gluttony do not reduce Toughness.
+    talent:{bait_energy:8, charge_cost:1, gluttony_gain:2, mult:2.0,
+      toughness:{total:15, enhanced_extra_hit:0}},
     a6_team_cd:40, a6_followup_cd:80, bait_def_shred:40,
     a2_skill_gluttony:1, a2_ult_gluttony:2,
     a4_fua_dmg_pct:80, a4_fua_dmg_per_gluttony_pct:10,
@@ -83,11 +108,14 @@ const CHARACTER_LIBRARY = {
     spd:174, energy_max:160, energy_overflow:80, energy_start_pct:0.75, err:0.244,
     charge_start:0, charge_max:9, has_vonwacq:true, ult_priority:0,
     technique_used:false,
+    technique_toughness:{total:60}, // technique attacks on entry in-game (no damage modeled in sim)
     atk:0, hp:5228, def:956, cr:61.3, cd:79.1, ehr:40, break_effect:27.8, dmg_bonus:22.4, effect_res:7.3,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:0.5, enhanced_mult:1.0, lvl7_mult:0.55, lvl7_enhanced_mult:1.10},
-      skill:{energy_gain:30, sp_gain:0, mult:0.72, mult_bounce:0.24, bounces:4, lvl12_mult:0.79, lvl12_mult_bounce:0.264},
-      ult:{energy_cost:160, energy_gain:5, enhanced_mult:3.50, lvl12_enhanced_mult:3.78},
+      basic:{energy_gain:20, sp_gain:1, mult:0.5, enhanced_mult:1.0, lvl7_mult:0.55, lvl7_enhanced_mult:1.10,
+        toughness:{total:30, enhanced_total:30}},
+      skill:{energy_gain:30, sp_gain:0, mult:0.72, mult_bounce:0.24, bounces:4, lvl12_mult:0.79, lvl12_mult_bounce:0.264,
+        toughness:{main:30, bounce:15, bounces:4, total:90}},
+      ult:{energy_cost:160, energy_gain:5, enhanced_mult:3.50, lvl12_enhanced_mult:3.78, toughness:{total:60}},
     },
     talent:{charge_trigger:9, energy_refund:25, lvl12_energy_refund:27},
     skill_hp_cost_pct:10,
@@ -117,11 +145,12 @@ const CHARACTER_LIBRARY = {
     technique_used:false,
     atk:0, hp:4610, def:1365, cr:10.5, cd:83.6, ehr:15.1, break_effect:39.5, dmg_bonus:0, healing_boost:34.5, effect_res:42.1,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:0.50},
+      basic:{energy_gain:20, sp_gain:1, mult:0.50, toughness:{total:30}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
       ult:{energy_cost:140, energy_gain:5, mult:0},
     },
-    ica:{summon_energy:15, first_summon_bonus:30},
+    // Little Ica's "Rainclouds, Time to Go!" (the only damaging Memosprite Skill).
+    ica:{summon_energy:15, first_summon_bonus:30, toughness:{total:30}},
     hyacine_buffs:{
       ult_team_hp_pct:30, ult_team_hp_flat:600, ult_duration:3,
       spd_threshold:200, spd_hp_pct:20, spd_heal_boost_per_spd:1, spd_heal_boost_cap:200,
@@ -142,7 +171,7 @@ const CHARACTER_LIBRARY = {
     technique_used:false,
     atk:1523, hp:5209, def:1239, cr:19.9, cd:88.8, ehr:15.5, break_effect:27.2, dmg_bonus:0, healing_boost:34.5, effect_res:28.8,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:0.50, lvl7_mult:0.55},
+      basic:{energy_gain:20, sp_gain:1, mult:0.50, lvl7_mult:0.55, toughness:{total:30}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
       ult:{energy_cost:140, energy_gain:5},
     },
@@ -171,20 +200,26 @@ const CHARACTER_LIBRARY = {
     certified_banger_ult_elation_mult:0.72,
     cheers_fixed_punchline:20,
     technique_used:false,
+    technique_toughness:{total:60},
     fervor_max:30,
     fervor_start:0,
     punchline_start:0,
     fervor_trigger:10,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0, fervor_gain:1, punchline_gain:1},
-      skill:{energy_gain:30, sp_gain:-1, mult:2.4, fervor_gain:4, punchline_gain:4},
-      ult:{energy_cost:130, energy_gain:5, mult:4.0, fervor_gain:8, punchline_gain:6, spd_buff_pct:30, spd_buff_turns:4},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, fervor_gain:1, punchline_gain:1, toughness:{total:30}},
+      skill:{energy_gain:30, sp_gain:-1, mult:2.4, fervor_gain:4, punchline_gain:4, toughness:{total:30}},
+      ult:{energy_cost:130, energy_gain:5, mult:4.0, fervor_gain:8, punchline_gain:6, spd_buff_pct:30, spd_buff_turns:4, toughness:{total:60}},
     },
+    // Elation Skill toughness: extra Fervor-consuming bounces do not reduce Toughness.
+    // Certified Banger extra Elation DMG (Skill 40% / Ultimate 72%) is Additional DMG: 0 Toughness Reduction.
     elation_skill:{
       aoe_mult:0.60,
       bounces:10,
       bounce_mult:0.18,
       per_fervor_mult:0.21,
+      toughness:{main:30, bounce:10, bounces:10, total:130, fervor_extra:0},
+      all_in_toughness:{main:60, bounce:15, bounces:10, total:210, fervor_extra:0},
+      certified_banger_toughness:0,
     },
     a2_spd_threshold:140,
     a2_elation_pct:30,
@@ -209,10 +244,11 @@ const CHARACTER_LIBRARY = {
     ehr:75,
     atk:2078, hp:3638, def:943, cr:5, cd:82.4, break_effect:25.2, dmg_bonus:14.4, effect_res:0,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0},
-      skill:{energy_gain:30, sp_gain:-1, mult:0.72, hits:5},
-      ult:{energy_cost:120, energy_gain:5, mult:1.5, hit1_pct:0.10, hit2_pct:0.90},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, toughness:{total:30}},
+      skill:{energy_gain:30, sp_gain:-1, mult:0.72, hits:5, toughness:{per_hit:30, hits:5, total:150}},
+      ult:{energy_cost:120, energy_gain:5, mult:1.5, hit1_pct:0.10, hit2_pct:0.90, toughness:{total:60}},
     },
+    // Talent, A4 and E1 trigger Additional DMG (not an attack): 0 Toughness Reduction.
     talent_mult:1.0,
     a2_start:0, a2_start_energy:30, a2_dmg_pct_per_stack:10, a2_max_stacks:10,
     a4_basic_mult_pct:0.80, a4_skill_mult_pct:1.20,
@@ -240,16 +276,18 @@ const CHARACTER_LIBRARY = {
     atk:2833, hp:3057, def:1814, cr:5, cd:74.6, ehr:4.3, break_effect:18.7, dmg_bonus:0, effect_res:8.6,
     souldragon_spd:165,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, toughness:{total:30}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
-      ult:{energy_cost:135, energy_gain:5, mult:3.0},
+      ult:{energy_cost:135, energy_gain:5, mult:3.0, toughness:{total:60}},
     },
+    // Enhanced Souldragon FUA deals 60 Toughness Reduction on Dan Heng's hit (20 in-game x3).
+    // The Bondmate Additional DMG, A6 Additional DMG and E6 Additional DMG (330%) are Additional DMG: 0 Toughness Reduction.
     dhpt_buffs:{
       a2_bondmate_atk_pct:15,
       a4_start_adv_pct:40, a4_bondmate_energy:6, a4_souldragon_adv_pct:15,
       shield_skill_pct:20, shield_skill_flat:400, shield_talent_pct:10, shield_talent_flat:200,
       shield_max_pct:300, shield_duration:3,
-      ult_fua_actions:2, ult_fua_dhpt_mult:0.80, ult_fua_bondmate_mult:0.80,
+      ult_fua_actions:2, ult_fua_dhpt_mult:0.80, ult_fua_bondmate_mult:0.80, ult_fua_toughness:60,
       a6_fua_mult:0.40,
       e1_sp:1, e1_bondmate_res_pen_pct:18, e1_duration:3,
       e2_extra_fua_actions:2, e2_fua_adv_pct:100, e2_fua_dmg_mult:2.0,
@@ -263,7 +301,7 @@ const CHARACTER_LIBRARY = {
     technique_used:false,
     atk:1391, hp:5025, def:1016, cr:7.5, cd:200.3, ehr:194, break_effect:12.3, dmg_bonus:0, effect_res:30.7,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0, lvl7_mult:1.10},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, lvl7_mult:1.10, toughness:{total:30}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
       ult:{energy_cost:110, energy_gain:5},
     },
@@ -292,7 +330,7 @@ const CHARACTER_LIBRARY = {
     technique_used:false,
     atk:1648, hp:4303, def:1335, cr:10.1, cd:221.4, ehr:4.3, break_effect:0, dmg_bonus:0, effect_res:40.8,
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0, lvl7_mult:1.10},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, lvl7_mult:1.10, toughness:{total:30}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
       ult:{energy_cost:130, energy_gain:5},
     },
@@ -322,11 +360,17 @@ const CHARACTER_LIBRARY = {
     source_energy_start:0,
     himeko_enemies:3,
     lc_def_ignore_pct:0, lc_assist_energy:0, lc_sail_dmg_pct:0, lc_sail_ult_dmg_pct:0, lc_sail_max_stacks:0, lc_sail_turns:2,
+    // Himeko • Nova ignores Weakness Types when reducing Toughness (Talent / all her attacks).
+    // Ult: Beam/Pulse totals are the official 48 (E0) / 66 (E6) in-game values x3 = 144 / 198
+    // with all bounces on one target; the E6 extra Pulse hit (160% ATK) has 0 Toughness Reduction.
     abilities:{
-      basic:{energy_gain:20, sp_gain:1, mult:1.0},
+      basic:{energy_gain:20, sp_gain:1, mult:1.0, toughness:{total:30, ignores_weakness:true}},
       skill:{energy_gain:30, sp_gain:-1, mult:0},
-      ult:{energy_cost:150, energy_gain:5, beam_mult:0.32, pulse_mult:0.20, pulse_bounce_mult:0.30, pulse_extra_mult:1.60, final_hit_mult:0.80, final_hits:3},
-      assist:{energy_gain:18, sp_gain:0, self_mult:2.0, ally_mult:1.60, self_bounces:4, ally_bounces:3, bounce_mult:0.32, ally_bounce_mult:0.24},
+      ult:{energy_cost:150, energy_gain:5, beam_mult:0.32, pulse_mult:0.20, pulse_bounce_mult:0.30, pulse_extra_mult:1.60, final_hit_mult:0.80, final_hits:3,
+        toughness:{beam:6, pulse:6, pulse_bounce:6, pulse_extra_e6:0, final_hit_bounce:12, final_hits:3,
+          total_e0:144, total_e6:198, ignores_weakness:true}},
+      assist:{energy_gain:18, sp_gain:0, self_mult:2.0, ally_mult:1.60, self_bounces:4, ally_bounces:3, bounce_mult:0.32, ally_bounce_mult:0.24,
+        toughness:{main:30, bounce:15, self_bounces:4, ally_bounces:3, e1_extra_bounces:1, total_self:90, total_ally:75, ignores_weakness:true}},
     },
     himeko_buffs:{
       assist_uses_cap:1, e2_uses_cap:2,
