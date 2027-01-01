@@ -9,20 +9,24 @@
 <body>
 
 <h1>HSR Action Value + Damage Simulator</h1>
-<div class="sub">3 MoC cycles (350 AV). Ultimates off-timeline. SP clamped [0, 5] (dynamic: 7 with Sparkle, 8 with Sparkle E4). No enemy turns. Stats = out-of-combat menu (unconditional 2pc/LC stats included; conditional/in-combat bonuses calculated by sim). Damage = CR-expected average.</div>
 
 <div class="topbar">
   <div class="tabs" role="tablist">
-    <button class="tab active" data-tab="builds" onclick="switchTab('builds')">Builds</button>
+    <button class="tab active" data-tab="builds" onclick="switchTab('builds')">Team</button>
     <button class="tab" data-tab="log" onclick="switchTab('log')">Action Log</button>
-    <button class="tab" data-tab="summary" onclick="switchTab('summary')">Action Count &amp; Turn/SPD</button>
+    <button class="tab" data-tab="summary" onclick="switchTab('summary')">Action Count</button>
     <button class="tab" data-tab="damage" onclick="switchTab('damage')">Damage</button>
   </div>
   <div class="topbar-actions">
-    <button class="secondary" onclick="loadDefault()">Load Default Team</button>
-    <button class="secondary" onclick="saveBuilds()">Save Builds</button>
-    <button class="secondary" onclick="saveDefaultTeam()">Save Default Team</button>
-    <button class="secondary" onclick="restoreFactoryDefault()">Restore Factory Default</button>
+    <div class="menu-wrap">
+      <button id="settings-menu-btn" class="secondary gear-btn" onclick="toggleSettingsMenu()" aria-label="Team and build settings" aria-haspopup="true" aria-expanded="false" title="Team and build settings">&#9881;&#xFE0E;</button>
+      <div id="settings-menu" class="menu-dropdown hidden" role="menu">
+        <button class="secondary" role="menuitem" onclick="loadDefault()">Load Default Team</button>
+        <button class="secondary" role="menuitem" onclick="saveBuilds()">Save Builds</button>
+        <button class="secondary" role="menuitem" onclick="saveDefaultTeam()">Save Default Team</button>
+        <button class="secondary" role="menuitem" onclick="restoreFactoryDefault()">Restore Factory Default</button>
+      </div>
+    </div>
     <button class="calc-btn" onclick="calculate()">Calculate</button>
   </div>
 </div>

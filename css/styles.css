@@ -61,6 +61,22 @@
   .topbar-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .topbar-actions button { margin:0; padding:8px 16px; font-size:13px; }
   .calc-btn { padding:8px 20px; }
+  .menu-wrap { position:relative; display:inline-flex; }
+  .gear-btn { font-size:15px; padding:8px 12px; line-height:1.2; }
+  .menu-dropdown { position:absolute; top:calc(100% + 6px); right:0; z-index:30;
+    display:flex; flex-direction:column; gap:6px; min-width:220px; padding:8px;
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    box-shadow:0 12px 30px rgba(0,0,0,0.45); max-width:calc(100vw - 24px); }
+  .menu-dropdown.hidden { display:none; }
+  .menu-dropdown button { width:100%; margin:0; padding:8px 12px; font-size:13px; text-align:left; white-space:nowrap; }
+  /* Stacked topbar (toggled by updateTopbarLayout when tabs would collide with actions):
+     Team tab + gear + Calculate on top, remaining tabs below a separator line */
+  .topbar.stacked { justify-content:flex-start; column-gap:6px; row-gap:10px; }
+  .topbar.stacked .tabs { display:contents; }
+  .topbar.stacked .tab[data-tab="builds"] { order:1; }
+  .topbar.stacked .topbar-actions { order:1; margin-left:auto; justify-content:flex-end; }
+  .topbar.stacked::after { content:''; order:2; flex:0 0 100%; height:1px; background:var(--border); }
+  .topbar.stacked .tab:not([data-tab="builds"]) { order:3; }
   .tab-panel { display:none; }
   .tab-panel.active { display:block; }
   .empty-hint { background:var(--panel); border:1px dashed var(--border); border-radius:10px;
@@ -180,7 +196,9 @@
   .char-card-name { font-size:13.5px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .char-card-hint { flex-shrink:0; font-size:11.5px; white-space:nowrap; color:var(--muted); }
   .char-modal-empty { grid-column:1 / -1; margin:0; }
-  .set-picker-name { font-weight:500; color:var(--text); line-height:1.3; overflow-wrap:break-word; }
+  .set-picker-btn { height:48px; }
+  .set-picker-name { font-weight:500; color:var(--text); line-height:1.3; overflow-wrap:break-word; max-width:100%;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
   .set-modal-grid { padding:14px 16px; display:grid; grid-template-columns:repeat(2,1fr);
     gap:10px; overflow-y:auto; align-content:start; }
   .set-card { margin:0; padding:10px 12px; background:var(--panel-2); border:1px solid var(--border);

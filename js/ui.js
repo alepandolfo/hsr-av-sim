@@ -1347,6 +1347,47 @@ function switchTab(tab) {
   });
 }
 
+function toggleSettingsMenu() {
+  const menu = document.getElementById('settings-menu');
+  const btn = document.getElementById('settings-menu-btn');
+  const open = menu.classList.toggle('hidden') === false;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function closeSettingsMenu() {
+  const menu = document.getElementById('settings-menu');
+  const btn = document.getElementById('settings-menu-btn');
+  if (menu.classList.contains('hidden')) return;
+  menu.classList.add('hidden');
+  btn.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.menu-wrap')) closeSettingsMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeSettingsMenu();
+});
+document.getElementById('settings-menu').addEventListener('click', (e) => {
+  if (e.target.closest('button')) closeSettingsMenu();
+});
+
+function updateTopbarLayout() {
+  const topbar = document.querySelector('.topbar');
+  const tabs = topbar.querySelector('.tabs');
+  const actions = topbar.querySelector('.topbar-actions');
+  topbar.classList.remove('stacked');
+  const rowWidth = (container) => {
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 0;
+    const items = [...container.children];
+    return items.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + gap * Math.max(0, items.length - 1);
+  };
+  const topbarGap = parseFloat(getComputedStyle(topbar).columnGap) || 0;
+  topbar.classList.toggle('stacked', rowWidth(tabs) + topbarGap + rowWidth(actions) > topbar.clientWidth);
+}
+window.addEventListener('resize', updateTopbarLayout);
+if (window.ResizeObserver) new ResizeObserver(updateTopbarLayout).observe(document.documentElement);
+
 function calculate() {
   const configs=collectConfig();
   if (!configs.length) { alert('Select at least one character.'); return; }
@@ -1377,3 +1418,4 @@ buildSlots();
 applyState(DEFAULT_STATE);
 applyState(readStoredState(STORAGE_KEYS.defaultTeam));
 applyState(readStoredState(STORAGE_KEYS.builds));
+updateTopbarLayout();
