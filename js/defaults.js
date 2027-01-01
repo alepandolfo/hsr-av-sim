@@ -42,6 +42,6 @@ const DEFAULT_STATE = {
       energypct: 0, sdstart: '', technique: false,
     },
   ],
-  enemy: { def: 1000, res: 20, level: 95, toughness: 360 },
+  enemy: { def: 1000, res: 20, level: 95, toughness: 360, spd: DEFAULT_ENEMY_SPD },
   ahaBaseSpd: 106,
 };

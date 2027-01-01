@@ -153,6 +153,14 @@ class Simulator {
     this.enemyRes = enemy.res;
     this.enemyLevel = enemy.level;
     this.enemyToughness = enemy.toughness;
+    // Enemy turns are flag-only (no attacks): enemy SPD only schedules opponent
+    // turn markers on the timeline for future DoT / Break / duration hooks.
+    // enemy.spd is the BASE SPD; effective SPD = base x level multiplier.
+    const rawEnemySpd = (enemy.spd === undefined || enemy.spd === null || enemy.spd === '') ? NaN : Number(enemy.spd);
+    this.enemyBaseSpd = Number.isFinite(rawEnemySpd) ? Math.max(0, rawEnemySpd) : DEFAULT_ENEMY_SPD;
+    this.enemySpd = this.enemyBaseSpd * enemySpdLevelMultiplier(this.enemyLevel);
+    this.enemyActionPoints = 0;
+    this.enemyTurnCount = 0;
 
     this.turnAvs = {};
     this.advancesByCharacter = {};
@@ -579,6 +587,14 @@ class Simulator {
       const sdAv = (BASE_ACTION_POINTS - this.souldragonActionPoints) / this.souldragonSpd;
       if (sdAv < bestAv) { bestAv = sdAv; best = '__SOULDRAGON__'; }
     }
+    // Enemy turn flag: tie-breaks go to player-side units (strict <).
+    if (this.enemySpd > 0) {
+      if (this.enemyActionPoints > BASE_ACTION_POINTS) {
+        this.enemyActionPoints = BASE_ACTION_POINTS;
+      }
+      const enemyAv = (BASE_ACTION_POINTS - this.enemyActionPoints) / this.enemySpd;
+      if (enemyAv < bestAv) { bestAv = enemyAv; best = '__ENEMY__'; }
+    }
     return best;
   }
 
@@ -597,6 +613,9 @@ class Simulator {
     }
     if (this.dhptPresent && this.souldragonSummoned) {
       this.souldragonActionPoints += this.souldragonSpd*delta;
+    }
+    if (this.enemySpd > 0) {
+      this.enemyActionPoints += this.enemySpd*delta;
     }
     this.globalAv=targetAv;
   }
@@ -779,6 +798,9 @@ class Simulator {
       } else if (actorName === '__SOULDRAGON__') {
         const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.souldragonActionPoints) / this.souldragonSpd);
         next = this.globalAv + avToNext;
+      } else if (actorName === '__ENEMY__') {
+        const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.enemyActionPoints) / this.enemySpd);
+        next = this.globalAv + avToNext;
       } else {
         const actor=this.characters[actorName];
         next = this.globalAv + (BASE_ACTION_POINTS - actor.actionPoints) / actor.spd;
@@ -791,10 +813,36 @@ class Simulator {
         this.processAhaInstantTurn(this.cycleAt(this.globalAv));
       } else if (actorName === '__SOULDRAGON__') {
         this.processSouldragonTurn(this.cycleAt(this.globalAv));
+      } else if (actorName === '__ENEMY__') {
+        this.processEnemyTurn(this.cycleAt(this.globalAv));
       } else {
         this.processTurn(this.characters[actorName]);
       }
     }
+  }
+
+  // Opponent turn flag: the enemy never attacks, deals damage or changes SP.
+  // It only resets its own action points and logs a turn marker so future DoT,
+  // Weakness Break and duration effects can hook into enemy turns.
+  processEnemyTurn(cycle) {
+    const av = Math.round(this.globalAv * 10) / 10;
+    this.enemyActionPoints = 0;
+    this.enemyTurnCount += 1;
+    this.pushLog({
+      globalAv: av,
+      cycle,
+      character: 'Enemy',
+      action: 'enemy_turn',
+      sp: this.skillPoints,
+      nextAv: Math.round((this.globalAv + BASE_ACTION_POINTS / this.enemySpd) * 10) / 10,
+      details: {
+        event: 'enemy_turn',
+        enemy_spd: Math.round(this.enemySpd * 10) / 10,
+        enemy_base_spd: Math.round(this.enemyBaseSpd * 10) / 10,
+        spd_mult: enemySpdLevelMultiplier(this.enemyLevel),
+      },
+    });
+    this.resetDebuffBudget();
   }
 
   processTurn(actor) {

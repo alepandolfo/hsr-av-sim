@@ -392,7 +392,7 @@ Object.assign(Simulator.prototype, {
       actorName: statActor || null,
       globalAv: Math.round(this.globalAv * 10) / 10,
       cycle: this.cycleAt(this.globalAv),
-      enemy: { def: this.enemyDef, res: this.enemyRes * 100, level: this.enemyLevel },
+      enemy: { def: this.enemyDef, res: this.enemyRes * 100, level: this.enemyLevel, spd: this.enemySpd, baseSpd: this.enemyBaseSpd },
       stats: statActor ? this.captureActorStats(statActor, opts) : null,
       effects: this.captureActiveEffects(actorName, opts),
       resources: this.captureResources(),
@@ -528,6 +528,7 @@ function bdStatsHtml(state) {
   html += `<tr><th>DEF</th><td>${bdNum(state.enemy.def)}</td></tr>`;
   html += `<tr><th>RES</th><td>${bdNum(state.enemy.res, 1)}% (after shred: ${bdNum(s.effectiveRes, 1)}%)</td></tr>`;
   html += `<tr><th>Level</th><td>${state.enemy.level}</td></tr>`;
+  html += `<tr><th>SPD</th><td>${bdNum(state.enemy.spd, 1)}${state.enemy.baseSpd !== undefined ? ` (base ${bdNum(state.enemy.baseSpd, 1)} × ${enemySpdLevelMultiplier(state.enemy.level)})` : ''}</td></tr>`;
   html += `<tr><th>Effective DEF reduction</th><td>${bdNum(s.effectiveDefRed, 1)}%</td></tr>`;
   html += `<tr><th>Effective Vulnerability</th><td>+${bdNum(s.effectiveVuln, 1)}%</td></tr>`;
   html += '</table></div></div>';

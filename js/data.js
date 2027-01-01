@@ -8,6 +8,16 @@ const ACTION_POINT_PER_PERCENT = 100;
 const FOLLOWUP_DEPTH_CAP = 10;
 const VONWACQ_ADVANCE = 40;
 const MAX_AV = 350;
+// Default enemy base SPD (standard enemy: 100 base -> 132 effective at level 86+).
+const DEFAULT_ENEMY_SPD = 100;
+// Enemy level SPD multiplier: Lv 1-64 x1.0, 65-77 x1.1, 78-85 x1.2, 86+ x1.32.
+function enemySpdLevelMultiplier(level) {
+  const lv = Number(level) || 0;
+  if (lv >= 86) return 1.32;
+  if (lv >= 78) return 1.2;
+  if (lv >= 65) return 1.1;
+  return 1.0;
+}
 
 const ELATION_CHARACTERS = ['AventurineWaveflair'];
 const NIHILITY_CHARACTERS = ['Acheron', 'MortenaxBlade', 'Welt'];

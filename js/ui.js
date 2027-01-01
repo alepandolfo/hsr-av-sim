@@ -27,6 +27,7 @@ function slotClassForCharacter(name, slotMap) {
   if (name === 'Aventurine Elation Skill' && slotMap.AventurineWaveflair !== undefined) {
     return `row-slot-${slotMap.AventurineWaveflair}`;
   }
+  if (name === 'Enemy') return 'row-enemy';
   return '';
 }
 
@@ -557,6 +558,7 @@ function collectAllState() {
       res: document.getElementById('enemy-res').value,
       level: document.getElementById('enemy-level').value,
       toughness: document.getElementById('enemy-toughness').value,
+      spd: document.getElementById('enemy-spd').value,
     },
     ahaBaseSpd: document.getElementById('aha-base-spd').value,
   };
@@ -600,11 +602,12 @@ function applyState(state) {
     applySlotState(i, slotState);
   }
   if (state.enemy) {
-    for (const field of ['def','res','level','toughness']) {
+    for (const field of ['def','res','level','toughness','spd']) {
       if (state.enemy[field] !== undefined && state.enemy[field] !== null) {
         document.getElementById(`enemy-${field}`).value = state.enemy[field];
       }
     }
+    updateEnemySpdEffective();
   }
   if (state.ahaBaseSpd !== undefined && state.ahaBaseSpd !== null) {
     const ahaEl = document.getElementById('aha-base-spd');
@@ -855,12 +858,26 @@ function collectConfig() {
 }
 
 function collectEnemy() {
+  const rawSpd = parseFloat(document.getElementById('enemy-spd').value);
   return {
     def: parseFloat(document.getElementById('enemy-def').value) || 1000,
     res: (parseFloat(document.getElementById('enemy-res').value) || 0) / 100,
     level: parseInt(document.getElementById('enemy-level').value) || 95,
     toughness: parseInt(document.getElementById('enemy-toughness').value) || 360,
+    spd: isNaN(rawSpd) ? DEFAULT_ENEMY_SPD : Math.max(0, rawSpd),
   };
+}
+
+// Enemy SPD input is BASE SPD; effective SPD = base x level multiplier.
+function updateEnemySpdEffective() {
+  const el = document.getElementById('enemy-spd-effective');
+  if (!el) return;
+  const rawSpd = parseFloat(document.getElementById('enemy-spd').value);
+  const baseSpd = isNaN(rawSpd) ? DEFAULT_ENEMY_SPD : Math.max(0, rawSpd);
+  const level = parseInt(document.getElementById('enemy-level').value, 10) || 95;
+  const mult = enemySpdLevelMultiplier(level);
+  const effective = Math.round(baseSpd * mult * 10) / 10;
+  el.textContent = `Effective SPD: ${effective} (${baseSpd} × ${mult})`;
 }
 
 function collectAhaBaseSpd() {
@@ -876,6 +893,7 @@ function actionTagClass(a){
   if(a==='aha_instant') return 'aha_instant';
   if(a==='technique') return 'technique';
   if(a==='assist') return 'assist';
+  if(a==='enemy_turn') return 'enemy_turn';
   return 'followup';
 }
 
@@ -894,6 +912,16 @@ function formatDetails(e) {
   }
   if (e.action === 'aha_instant') {
     if (d.aha_spd !== undefined) parts.push(`SPD <span class="d-hi">${d.aha_spd}</span>`);
+    return parts.join('<span class="d-sep">·</span>');
+  }
+  if (e.action === 'enemy_turn') {
+    parts.push('Turn flag (no attack)');
+    if (d.enemy_spd !== undefined) {
+      const base = d.enemy_base_spd !== undefined
+        ? ` (base ${d.enemy_base_spd}${d.spd_mult !== undefined ? ` ×${d.spd_mult}` : ''})`
+        : '';
+      parts.push(`SPD <span class="d-hi">${d.enemy_spd}</span>${base}`);
+    }
     return parts.join('<span class="d-sep">·</span>');
   }
   if (e.action === 'technique') {
@@ -1195,6 +1223,10 @@ function renderSummaryTable(sim) {
   if (cdActions > 0) {
     html+=`<tr class="${slotClassForCharacter('Infinite Fury', slotMap)}"><td class="char-name">Infinite Fury (countdown)</td><td colspan="4" class="details">${cdActions} countdown(s)</td><td>—</td></tr>`;
   }
+  const enemyTurnActions = sim.log.filter(e=>e.character==='Enemy' && e.action==='enemy_turn').length;
+  if (enemyTurnActions > 0) {
+    html+=`<tr class="row-enemy"><td class="char-name">Enemy (turn flag)</td><td colspan="4" class="details">${enemyTurnActions} turn marker(s), no action</td><td>—</td></tr>`;
+  }
   const aventActions = sim.log.filter(e=>e.character==='AventurineWaveflair' && e.action==='elation_skill').length;
   if (aventActions > 0) {
     html+=`<tr class="${slotClassForCharacter('Aventurine Elation Skill', slotMap)}"><td class="char-name">Aventurine Elation Skill</td><td colspan="4" class="details">${aventActions} elation_skill(s)</td><td>—</td></tr>`;
@@ -1436,4 +1468,5 @@ buildSlots();
 applyState(DEFAULT_STATE);
 applyState(readStoredState(STORAGE_KEYS.defaultTeam));
 applyState(readStoredState(STORAGE_KEYS.builds));
+updateEnemySpdEffective();
 updateTopbarLayout();

@@ -40,11 +40,15 @@
       <div class="row-3">
         <label>DEF<input type="number" id="enemy-def" value="1000" step="1" min="0"></label>
         <label>RES %<input type="number" id="enemy-res" value="20" step="1" min="0" max="100"></label>
-        <label>Level<input type="number" id="enemy-level" value="95" step="1" min="1"></label>
+        <label>Level<input type="number" id="enemy-level" value="95" step="1" min="1" oninput="updateEnemySpdEffective()" onchange="updateEnemySpdEffective()"></label>
       </div>
       <div class="row" style="margin-top:6px">
         <label>Toughness (reserved)<input type="number" id="enemy-toughness" value="360" step="1" min="0"></label>
-        <label>&nbsp;</label>
+        <label title="Enemy base SPD. Effective SPD = base SPD x level multiplier (Lv 1-64 x1.0, 65-77 x1.1, 78-85 x1.2, 86+ x1.32), shown below. Only schedules enemy turn flags in the action log; the enemy does not attack. Use 0 to disable enemy turns.">SPD (base)<input type="number" id="enemy-spd" value="100" step="0.1" min="0" oninput="updateEnemySpdEffective()" onchange="updateEnemySpdEffective()"></label>
+      </div>
+      <div class="details" style="margin-top:6px">
+        <span id="enemy-spd-effective">Effective SPD: 132 (100 × 1.32)</span> — level multiplier: Lv 1–64 ×1.0, 65–77 ×1.1, 78–85 ×1.2, 86+ ×1.32.
+        Enemy SPD only adds opponent turn flags to the Action Log (DoT / Break / expiration hooks); the enemy does not attack. Standard enemies have 100–120 base (132–158 effective at Lv 86+). 0 disables enemy turns.
       </div>
     </div>
     <div class="panel">
