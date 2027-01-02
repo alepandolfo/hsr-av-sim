@@ -34,6 +34,7 @@ const HIMEKO_PROTOCOL_BY_COMPANION = {
 const MEMOSPRITES = {
   Ica: { owner: 'Hyacine', label: 'Ica (memosprite)' },
   Souldragon: { owner: 'DanHengPermansorTerrae', label: 'Souldragon' },
+  Songbirds: { owner: 'Robin', label: 'Songbirds' },
 };
 
 const ELEMENT_OPTIONS = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary'];
@@ -398,6 +399,50 @@ const CHARACTER_LIBRARY = {
       assist_himeko_energy:18, assist_ally_energy:4,
     },
   },
+  Robin: {
+    display_name:'Robin • Summeretto', element:'Wind', path:'Remembrance', default_relic:'WorldRemaking4pc', default_ornament:'Amphoreus2pc',
+    spd:163.3, energy_max:140, energy_start_pct:0, err:0.194, default_lc:3,
+    has_vonwacq:false, ult_priority:0,
+    technique_used:false,
+    // Menu stats of the reference build (2pc/LC unconditional stats already included).
+    hp:6600, atk:1539, def:941, cr:27.7, cd:90.1, break_effect:46.6, dmg_bonus:0, ehr:7.3, effect_res:0,
+    abilities:{
+      basic:{energy_gain:20, sp_gain:1, mult:0.50, lvl7_mult:0.55, toughness:{total:30}},
+      skill:{energy_gain:30, sp_gain:-1, mult:0},
+      ult:{energy_cost:140, energy_gain:5},
+    },
+    robin_buffs:{
+      songbirds_hp_pct:70, songbirds_base_spd_pct:180,
+      songbirds_skill_mult:1.5, songbirds_skill_lvl7_mult:1.65,
+      songbirds_skill_energy:20, songbirds_skill_toughness:30,
+      near_sea_heartbeat_energy:20,
+      skill_heal_pct:1.0, skill_heal_lvl12_pct:1.1, skill_vibes:6,
+      technique_vibes:6, technique_dmg_pct:30, technique_duration:2, technique_advance_pct:20,
+      max_vibes:50, e4_vibes:12,
+      // 3B: Talent Vibes, Drummie/Paddie, A2/A4/A6, Fever/Zone/countdown (Lv.10 / Lv.6 values).
+      talent_vibes_per_attack:1, talent_vibes_per_heal_shield:1,
+      drummie_vibes:6, paddie_vibes:12,
+      a2_atk_hp_pct:16, a2_atk_hp_per_vibes_pct:0.4,
+      a2_cd_pct:40, a2_cd_per_vibes_pct:1.5, a2_duration:2,
+      a4_groove_gain:12, a4_groove_cap:12, a4_energy:3,
+      a6_cr_pct:50,
+      fever_dmg_pct:60, fever_dmg_per_vibes_pct:2.0,
+      fever_vuln_members_pct:[8,12,16],
+      fever_zone_def_ignore_pct:15, fever_zone_def_ignore_per_vibes_pct:0.5,
+      fever_countdown_spd:140, fever_countdown_deduct_pct:0.5, fever_countdown_min_deduct:12,
+      songbirds_disappear_adv_pct:50,
+      // 3C: Ultimate/Special Guest and Eidolons E1-E6 (Lv.10/12/15 params from robin.html).
+      ult_advance_pct:100, ult_vibes:2, ult_duration:2,
+      ult_energy_pct:20, ult_energy_lvl12_pct:21.6,
+      e1_tally_pct:1.0, e1_true_pct:11, e1_true_per_vibes_pct:0.1, e1_tally_clear_pct:0.5,
+      e2_max_vibes_bonus:20, e2_vibes_bonus:2, e2_res_pen_pct:18,
+      talent_def_ignore_lvl12_pct:16,
+      fever_dmg_lvl7_pct:66, fever_dmg_per_vibes_lvl7_pct:2.2,
+      fever_vuln_members_lvl7_pct:[8.8,13.2,17.6],
+      e4_spd_pct:20, e4_spd_per_vibes_pct:0.5,
+      e6_skill_mult_increase_pct:100, e6_fever_energy:140, e6_ult_charges:2,
+    },
+  },
 };
 
 const CHARACTER_OPTIONS = {
@@ -547,7 +592,43 @@ const CHARACTER_OPTIONS = {
       {lc_def_ignore_pct:0, lc_assist_energy:0, lc_sail_dmg_pct:0, lc_sail_ult_dmg_pct:0, lc_sail_max_stacks:0, lc_sail_turns:2},
     ]}
   ]},
+  Robin:{lc_options:[
+    {name:"Rise and Sing", default_superimposition:1, superimposition:[
+      {lc_hp_pct:30, lc_ult_sp_gain:1, lc_start_adv_pct:30, lc_new_melody_turns:2, lc_team_spd_pct:20},
+      {lc_hp_pct:37.5, lc_ult_sp_gain:1, lc_start_adv_pct:32.5, lc_new_melody_turns:2, lc_team_spd_pct:25},
+      {lc_hp_pct:45, lc_ult_sp_gain:1, lc_start_adv_pct:35, lc_new_melody_turns:2, lc_team_spd_pct:30},
+      {lc_hp_pct:52.5, lc_ult_sp_gain:1, lc_start_adv_pct:37.5, lc_new_melody_turns:2, lc_team_spd_pct:35},
+      {lc_hp_pct:60, lc_ult_sp_gain:1, lc_start_adv_pct:40, lc_new_melody_turns:2, lc_team_spd_pct:40},
+    ]},
+    {name:"To Evernight's Stars", default_superimposition:1, superimposition:[
+      {lc_hp_pct:30, lc_noctis_def_ignore_pct:20, lc_wearer_memo_dmg_pct:30, lc_memo_disappear_energy:8},
+      {lc_hp_pct:37.5, lc_noctis_def_ignore_pct:22.5, lc_wearer_memo_dmg_pct:37.5, lc_memo_disappear_energy:10},
+      {lc_hp_pct:45, lc_noctis_def_ignore_pct:25, lc_wearer_memo_dmg_pct:45, lc_memo_disappear_energy:12},
+      {lc_hp_pct:52.5, lc_noctis_def_ignore_pct:27.5, lc_wearer_memo_dmg_pct:52.5, lc_memo_disappear_energy:14},
+      {lc_hp_pct:60, lc_noctis_def_ignore_pct:30, lc_wearer_memo_dmg_pct:60, lc_memo_disappear_energy:16},
+    ]},
+    {name:"Memory's Curtain Never Falls", default_superimposition:5, superimposition:[
+      {spd_pct:6, lc_skill_team_dmg_pct:8, lc_skill_team_dmg_turns:3},
+      {spd_pct:7.5, lc_skill_team_dmg_pct:10, lc_skill_team_dmg_turns:3},
+      {spd_pct:9, lc_skill_team_dmg_pct:12, lc_skill_team_dmg_turns:3},
+      {spd_pct:10.5, lc_skill_team_dmg_pct:14, lc_skill_team_dmg_turns:3},
+      {spd_pct:12, lc_skill_team_dmg_pct:16, lc_skill_team_dmg_turns:3},
+    ]},
+    {name:"The Story's Next Page", default_superimposition:1, superimposition:[
+      {lc_hp_pct:16, lc_memo_outgoing_heal_pct:12, lc_memo_outgoing_heal_turns:1},
+      {lc_hp_pct:20, lc_memo_outgoing_heal_pct:15, lc_memo_outgoing_heal_turns:1},
+      {lc_hp_pct:24, lc_memo_outgoing_heal_pct:18, lc_memo_outgoing_heal_turns:1},
+      {lc_hp_pct:28, lc_memo_outgoing_heal_pct:21, lc_memo_outgoing_heal_turns:1},
+      {lc_hp_pct:32, lc_memo_outgoing_heal_pct:24, lc_memo_outgoing_heal_turns:1},
+    ]},
+    {name:"No LC bonus", no_superimposition:true, default_superimposition:1, superimposition:[
+      {lc_hp_pct:0, lc_ult_sp_gain:0, lc_start_adv_pct:0, lc_new_melody_turns:0, lc_team_spd_pct:0,
+       lc_noctis_def_ignore_pct:0, lc_wearer_memo_dmg_pct:0, lc_memo_disappear_energy:0,
+       spd_pct:0, lc_skill_team_dmg_pct:0, lc_skill_team_dmg_turns:3,
+       lc_memo_outgoing_heal_pct:0, lc_memo_outgoing_heal_turns:1},
+    ]},
+  ]},
 };
 
-const TECHNIQUE_CAPABLE = ['Acheron','Ashveil','MortenaxBlade','Hyacine','AventurineWaveflair','Huohuo','Welt','DanHengPermansorTerrae','Sparkle','Sunday','HimekoNova'];
+const TECHNIQUE_CAPABLE = ['Acheron','Ashveil','MortenaxBlade','Hyacine','AventurineWaveflair','Huohuo','Welt','DanHengPermansorTerrae','Sparkle','Sunday','HimekoNova','Robin'];
 const EX_CAPABLE = ['Acheron'];

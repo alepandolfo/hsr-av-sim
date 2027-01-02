@@ -94,6 +94,33 @@ const RELIC_SETS = {
     },
   },
 
+  WorldRemaking4pc: {
+    name: 'World-Remaking Deliverer (4pc)',
+    description: 'After the wearer uses Basic ATK or Skill, if the wearer\'s memosprite is on the field, increases Max HP of the wearer and their memosprite by 24% and all allies\' DMG dealt by 15%, lasting until after the wearer\'s next use of Basic ATK or Skill.',
+    trigger(sim, actor, details) {
+      const wasActive = !!actor.worldRemakingActive;
+      const active = sim.wearerMemospriteOnField(actor.name);
+      actor.worldRemakingActive = active;
+      if (!details) return;
+      if (active) details.world_remaking = wasActive ? 'refreshed' : '+24% HP / +15% ally DMG';
+      else if (wasActive) details.world_remaking_ended = true;
+    },
+    onBasic(sim, actor, details) {
+      this.trigger(sim, actor, details);
+    },
+    onSkill(sim, actor, details) {
+      this.trigger(sim, actor, details);
+    },
+    getMaxHpPct(sim, actorName) {
+      const actor = sim.characters[actorName];
+      return actor && actor.worldRemakingActive ? 24 : 0;
+    },
+    getTeamDmgBonusPct(sim, wearerName) {
+      const actor = sim.characters[wearerName];
+      return actor && actor.worldRemakingActive ? 15 : 0;
+    },
+  },
+
   None: {
     name: 'None',
     description: 'No relic set bonus.',

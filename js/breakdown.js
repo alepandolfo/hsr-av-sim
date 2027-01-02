@@ -11,6 +11,10 @@ const BREAKDOWN_ATK_BUFF_LABELS = {
   dhpt_a2: 'Dan Heng • Permansor Terrae · A2',
   sparkle_a6: 'Sparkle · A6 Nocturne',
   sparkle_e1: 'Sparkle · E1 (Cipher)',
+  robin_a2: 'Robin • Summeretto · A2 Deviated Chords',
+};
+const BREAKDOWN_CD_BUFF_LABELS = {
+  robin_a2: 'Robin • Summeretto · A2 Deviated Chords',
 };
 const BREAKDOWN_DMG_BUFF_LABELS = {
   welt_a2: 'Welt · A2 Retribution',
@@ -18,6 +22,8 @@ const BREAKDOWN_DMG_BUFF_LABELS = {
   dhpt_journey: 'Journey, Forever Peaceful (LC)',
   dhpt_redoubt: 'Though Worlds Apart · Redoubt',
   himeko_semaphore: 'Himeko • Nova · Semaphore',
+  robin_technique: 'Robin • Summeretto · Technique',
+  lc_memory_curtain: "Memory's Curtain Never Falls (LC)",
 };
 
 function bdEsc(s) {
@@ -38,7 +44,7 @@ function bdPct(v, digits) {
 function bdSources(pairs, kind) {
   if (!pairs || !pairs.length) return '<span class="bd-muted">none</span>';
   return '<ul class="bd-sources">' + pairs.map(([label, value]) =>
-    `<li><span>${bdEsc(label)}</span><span class="bd-val">${kind === 'mult' ? '×' + bdNum(value, 4) : bdPct(value)}</span></li>`
+    `<li><span>${bdEsc(label)}</span><span class="bd-val">${kind === 'mult' ? '×' + bdNum(value, 4) : (kind === 'flat' ? '+' + bdNum(value, 1) : bdPct(value))}</span></li>`
   ).join('') + '</ul>';
 }
 
@@ -54,7 +60,7 @@ Object.assign(Simulator.prototype, {
   getAtkBonusSources(name) {
     const actor = this.characters[name];
     if (!actor) return [];
-    return actor.atkBuffs.map(b => [BREAKDOWN_ATK_BUFF_LABELS[b.id] || b.id, b.pct]);
+    return actor.atkBuffs.filter(b => b.pct).map(b => [BREAKDOWN_ATK_BUFF_LABELS[b.id] || b.label || b.id, b.pct]);
   },
 
   getDmgBonusSources(name) {
@@ -76,9 +82,11 @@ Object.assign(Simulator.prototype, {
     const defTrace = this.createDamageTrace();
     this.computeSharedCrit(actorName, opts || {}, critTrace);
     this.computeDefResVuln(actorName, opts || {}, defTrace);
-    const isHpScaler = ['MortenaxBlade', 'Hyacine', 'Huohuo'].includes(actorName);
+    const isHpScaler = ['MortenaxBlade', 'Hyacine', 'Huohuo', 'Robin', 'Songbirds'].includes(actorName);
+    const hpBonusPct = this.getMaxHpPct(actorName);
     const atkSources = this.getAtkBonusSources(actorName);
     const atkPct = atkSources.reduce((s, b) => s + b[1], 0);
+    const atkFlat = actor ? this.getAtkFlatBonus(actorName) : 0;
     let atkMul = 1;
     const relic = this.getRelic(actorName);
     if (relic && typeof relic.getAtkMultiplier === 'function') atkMul *= relic.getAtkMultiplier(this, actorName);
@@ -87,10 +95,13 @@ Object.assign(Simulator.prototype, {
     return {
       name: actorName,
       atk: data.atk,
-      effectiveAtk: data.atk * (1 + atkPct / 100) * atkMul,
+      effectiveAtk: data.atk * (1 + atkPct / 100) * atkMul + atkFlat,
       atkPct,
+      atkFlat,
       atkMul,
       hp: data.hp,
+      hpBonusPct,
+      effectiveHp: data.hp * (1 + hpBonusPct / 100),
       def: data.def,
       spd: actor ? actor.spd : data.spd,
       baseSpd: actor ? actor.baseSpd : data.spd,
@@ -205,7 +216,85 @@ Object.assign(Simulator.prototype, {
         add(this.dhptBondmate, 'Buff', 'Dan Heng • Permansor Terrae · E1', `+${db.e1_bondmate_res_pen_pct}% All-Type RES PEN`, this.dhptE1TurnsLeft, null);
       }
       if (this.souldragonSummoned) {
-        add('Souldragon', 'Status', 'Souldragon', `SPD ${this.souldragonSpd}${this.souldragonEnhancedActions > 0 ? `, Enhanced ×${this.souldragonEnhancedActions}` : ''}`, null, this.souldragonEnhancedActions || null);
+        add('Souldragon', 'Status', 'Souldragon', `SPD ${bdNum(this.souldragonSpd, 1)}${this.souldragonEnhancedActions > 0 ? `, Enhanced ×${this.souldragonEnhancedActions}` : ''}`, null, this.souldragonEnhancedActions || null);
+      }
+    }
+    if (this.configs.Robin) {
+      const rb = this.configs.Robin.robin_buffs || {};
+      const eid = this.configs.Robin.eidolon || 0;
+      add('Robin', 'Status', 'Vibes', `${this.robinVibes}/${this.robinMaxVibes()}`, null, this.robinVibes || null);
+      if (this.robinGroove > 0) add('Robin', 'Status', 'Groove (A4)', `${this.robinGroove}/${rb.a4_groove_cap ?? 12}`, null, this.robinGroove);
+      add('Robin', 'Buff', 'A6 Rebuilt Harmony', `+${rb.a6_cr_pct ?? 50}% CR (Robin & Songbirds)`, null, null);
+      if (eid >= 2) add('Team', 'Buff', 'Robin • Summeretto · E2 A Heart of Still Water', `+${rb.e2_res_pen_pct ?? 18}% All-Type RES PEN; max Vibes ${this.robinMaxVibes()}`, null, null);
+      if (this.robinSpecialGuestTarget && this.robinSpecialGuestActiveFor(this.robinSpecialGuestTarget)) {
+        const sgTurns = this.robinSpecialGuestTurnsLeft > 0 ? this.robinSpecialGuestTurnsLeft : null;
+        const sgDetail = `Attacks/summon attacks grant Robin +${rb.ult_vibes ?? 2} Vibes; cannot advance other allies`
+          + (this.robinSpecialGuestTurnsLeft <= 0 ? '; expires at end of this turn' : '');
+        add(this.robinSpecialGuestTarget, 'Buff', 'Robin • Summeretto · Special Guest', sgDetail, sgTurns, null);
+      }
+      if (this.songbirdsSummoned) {
+        const vulnPct = typeof this.robinFeverVulnPct === 'function'
+          ? this.robinFeverVulnPct()
+          : (() => { const t = Array.isArray(rb.fever_vuln_members_pct) ? rb.fever_vuln_members_pct : [8, 12, 16];
+            return t[Math.min(Math.max((this.songbirdsMembers || 1) - 1, 0), t.length - 1)] ?? 0; })();
+        const names = ['Bessie', 'Drummie', 'Paddie'].slice(0, this.songbirdsMembers || 1).join(', ');
+        add('Songbirds', 'Status', 'Summer Songbirds', `On field (${this.songbirdsMembers || 1}/3: ${names}), SPD ${bdNum(this.songbirdsSpd, 1)}, next AV ${bdNum(this.nextAvOfSongbirds(), 1)}`, null, this.songbirdsMembers || 1);
+        add('Enemy', 'Debuff', 'Robin • Summeretto · Songbirds', `+${bdNum(vulnPct, 1)}% DMG taken (${this.songbirdsMembers || 1}/3 members)`, null, this.songbirdsMembers || 1);
+        if (eid >= 1) add('Songbirds', 'Status', 'E1 Stray Bird of Summer tally', `Non-True ally DMG tally ${bdNum(this.robinE1Tally, 0)}; True DMG = (${rb.e1_true_pct ?? 11}% + Vibes×${rb.e1_true_per_vibes_pct ?? 0.1}%)`, null, Math.round(this.robinE1Tally));
+      }
+      if (this.robinFeverActive) {
+        const feverPct = typeof this.robinFeverDmgPct === 'function'
+          ? this.robinFeverDmgPct()
+          : ((rb.fever_dmg_pct ?? 60) + this.robinVibes * (rb.fever_dmg_per_vibes_pct ?? 2));
+        const ignorePct = typeof this.robinZoneDefIgnorePct === 'function'
+          ? this.robinZoneDefIgnorePct()
+          : ((rb.fever_zone_def_ignore_pct ?? 15) + this.robinVibes * (rb.fever_zone_def_ignore_per_vibes_pct ?? 0.5));
+        add('Team', 'Buff', 'Robin • Summeretto · Fever Zone', `Robin/Songbirds +${bdNum(feverPct, 1)}% DMG; all allies ignore ${bdNum(ignorePct, 1)}% DEF`, null, null);
+        add('Robin', 'Status', 'Fever', 'Active; Robin off-timeline until Vibes reach 0', null, null);
+      }
+      if (this.robinCountdownActive) {
+        add('Enemy', 'Status', 'Fever Countdown', `SPD ${bdNum(this.robinCountdownSpd, 1)}, next AV ${bdNum(this.nextAvOfRobinCountdown(), 1)}`, null, null);
+      }
+      if (eid >= 6 && this.robinFeverActive) {
+        add('Robin', 'Status', 'E6 A Song Yet Unnamed', `Energy cap ${this.robinEnergyMax()}; fixed ${rb.e6_fever_energy ?? 140} Energy on countdown turns`, null, null);
+      }
+      if (eid >= 4 && this.songbirdsSummoned && this.robinFeverActive) {
+        add('Songbirds', 'Buff', 'E4 Her Variation on the Theme', `SPD +${bdNum(typeof this.robinE4SongbirdsSpdPct === 'function' ? this.robinE4SongbirdsSpdPct() : 0, 1)}% (${rb.e4_spd_pct ?? 20}% + Vibes×${rb.e4_spd_per_vibes_pct ?? 0.5}%)`, null, null);
+      }
+      if (eid >= 3) add('Robin', 'Buff', 'E3 Echoes Left Along the Way', 'Skill Lv.+2, Talent Lv.+2, Memosprite Talent Lv.+1', null, null);
+      if (eid >= 5) add('Robin', 'Buff', 'E5 To Chase the Dawn Anew', 'Ultimate Lv.+2, Basic ATK Lv.+1, Memosprite Skill Lv.+1', null, null);
+      const lcData = this.configs.Robin;
+      if ((lcData.lc_team_spd_pct || 0) > 0 || (lcData.lc_start_adv_pct || 0) > 0) {
+        add('Robin', 'Light Cone', 'Rise and Sing (LC)',
+          `Max HP +${lcData.lc_hp_pct || 0}% (already in menu stats); Ult +${lcData.lc_ult_sp_gain || 0} SP; start advance +${lcData.lc_start_adv_pct || 0}%; New Melody +${lcData.lc_team_spd_pct || 0}% team SPD`,
+          null, null);
+        if ((this.robinNewMelodyTurns || 0) > 0) {
+          add('Team', 'Buff', 'Rise and Sing · New Melody (LC)', `+${lcData.lc_team_spd_pct || 0}% SPD`, this.robinNewMelodyTurns, null);
+        }
+      }
+      if ((lcData.lc_noctis_def_ignore_pct || 0) > 0 || (lcData.lc_memo_disappear_energy || 0) > 0) {
+        add('Robin', 'Light Cone', "To Evernight's Stars (LC)",
+          `Max HP +${lcData.lc_hp_pct || 0}% (already in menu stats); memosprite ability grants Noctis; memosprite disappears → +${lcData.lc_memo_disappear_energy || 0} Energy`,
+          null, null);
+        if (this.robinLcNoctisActive) {
+          add('Team', 'Buff', "To Evernight's Stars · Noctis (LC)",
+            `Ally memosprites ignore ${lcData.lc_noctis_def_ignore_pct || 0}% DEF; Robin & Songbirds +${lcData.lc_wearer_memo_dmg_pct || 0}% DMG`,
+            null, null);
+        }
+      }
+      if ((lcData.lc_skill_team_dmg_pct || 0) > 0) {
+        add('Robin', 'Light Cone', "Memory's Curtain Never Falls (LC)",
+          `SPD +${lcData.lc_spd_pct || 0}% (already in menu stats); after Skill all allies +${lcData.lc_skill_team_dmg_pct || 0}% DMG (${lcData.lc_skill_team_dmg_turns || 3}t)`,
+          null, null);
+      }
+      if ((lcData.lc_memo_outgoing_heal_pct || 0) > 0) {
+        add('Robin', 'Light Cone', "The Story's Next Page (LC)",
+          `Max HP +${lcData.lc_hp_pct || 0}% (already in menu stats); after memosprite attacks +${lcData.lc_memo_outgoing_heal_pct || 0}% Outgoing Healing for 1t (Robin & Songbirds)`,
+          null, null);
+        if ((this.robinLcStoryHealTurns || 0) > 0) {
+          add('Robin', 'Buff', 'The Story\'s Next Page · Outgoing Healing (LC)',
+            `+${lcData.lc_memo_outgoing_heal_pct || 0}% Outgoing Healing (Robin & Songbirds)`, this.robinLcStoryHealTurns, null);
+        }
       }
     }
     if (this.sparklePresent && spk) {
@@ -250,6 +339,7 @@ Object.assign(Simulator.prototype, {
       const ornament = this.getOrnament(name);
 
       if (actor.warriorGoddessTurnsLeft > 0) add(name, 'Relic', 'Warrior Goddess 4pc · Gentle Rain', '+6% wearer SPD', actor.warriorGoddessTurnsLeft, null);
+      if (actor.worldRemakingActive) add(name, 'Relic', 'World-Remaking Deliverer 4pc', '+24% Max HP (wearer & memosprite); +15% DMG (all allies)', null, null);
       if (actor.convergingStarsTurnsLeft > 0) add(name, 'Relic', 'City of Converging Stars 2pc', '+24% ATK', actor.convergingStarsTurnsLeft, null);
       if (actor.punklordeCd1Active || actor.punklordeCd2Active) {
         const cd = (actor.punklordeCd1Active ? 20 : 0) + (actor.punklordeCd2Active ? 32 : 0);
@@ -267,6 +357,9 @@ Object.assign(Simulator.prototype, {
         const heal = ornament.getOutgoingHealingPct(this, name);
         if (heal > 0) add(name, 'Relic', 'Giant Tree 2pc', `+${heal}% Outgoing Healing`, null, null);
       }
+      if (ornament === ORNAMENT_SETS.Amphoreus2pc && this.wearerMemospriteOnField(name)) {
+        add(name, 'Relic', 'Amphoreus, The Eternal Land 2pc', '+8% SPD (all allies, incl. memosprites)', null, null);
+      }
       const sac = actor.sacerdos;
       if (sac && sac.turns > 0 && sac.stacks > 0) {
         add(name, 'Relic', "Sacerdos' Relived Ordeal 4pc", `+${bdNum(sac.stacks * SACERDOS_CD_PER_STACK_PCT, 1)}% CD`, sac.turns, sac.stacks);
@@ -280,11 +373,15 @@ Object.assign(Simulator.prototype, {
         if (cdBonus > 0) add(name, 'Relic', 'Fallen Star Anchorage 2pc', `+${cdBonus}% CD (another Trailblaze Companion present)`, null, null);
       }
 
-      for (const b of actor.atkBuffs) add(name, 'Buff', BREAKDOWN_ATK_BUFF_LABELS[b.id] || b.id, `+${bdNum(b.pct, 1)}% ATK`, b.turnsLeft, null);
+      for (const b of actor.atkBuffs) {
+        const detail = `${b.pct ? `+${bdNum(b.pct, 1)}% ATK` : ''}${b.flat ? `${b.pct ? ' ' : ''}+${bdNum(b.flat, 1)} ATK` : ''}`;
+        add(name, 'Buff', BREAKDOWN_ATK_BUFF_LABELS[b.id] || b.label || b.id, detail, b.turnsLeft, null);
+      }
       for (const b of actor.dmgBuffs) {
         const turns = (b.id === 'himeko_semaphore' && this.himekoState) ? this.himekoState.semaphoreTurns : b.turnsLeft;
         add(name, 'Buff', BREAKDOWN_DMG_BUFF_LABELS[b.id] || b.id, `+${bdNum(b.pct, 1)}% DMG`, turns, null);
       }
+      for (const b of (actor.cdBuffs || [])) add(name, 'Buff', BREAKDOWN_CD_BUFF_LABELS[b.id] || b.label || b.id, `+${bdNum(b.pct, 1)}% CD`, b.turnsLeft, null);
 
       if (name === 'HimekoNova' && hs && data.himeko_buffs) {
         const hb = data.himeko_buffs;
@@ -347,6 +444,12 @@ Object.assign(Simulator.prototype, {
         }
       }
     }
+    if (this.characters.Songbirds) {
+      for (const b of this.characters.Songbirds.dmgBuffs) {
+        add('Songbirds', 'Buff', BREAKDOWN_DMG_BUFF_LABELS[b.id] || b.id, `+${bdNum(b.pct, 1)}% DMG`, b.turnsLeft, null);
+      }
+      for (const b of (this.characters.Songbirds.cdBuffs || [])) add('Songbirds', 'Buff', BREAKDOWN_CD_BUFF_LABELS[b.id] || b.label || b.id, `+${bdNum(b.pct, 1)}% CD`, b.turnsLeft, null);
+    }
     return list;
   },
 
@@ -383,8 +486,29 @@ Object.assign(Simulator.prototype, {
       sourceEnergy: this.characters.HimekoNova ? (this.characters.HimekoNova.stacks.source_energy || 0) : 0,
       sourceEnergyCap: this.himekoSourceEnergyCap(),
     } : null;
+    const robin = this.configs.Robin ? {
+      vibes: this.robinVibes,
+      maxVibes: this.robinMaxVibes(),
+      groove: this.robinGroove,
+      feverActive: this.robinFeverActive,
+      countdownActive: this.robinCountdownActive,
+      countdownSpd: Math.round(this.robinCountdownSpd * 10) / 10,
+      countdownNextAv: this.robinCountdownActive ? this.nextAvOfRobinCountdown() : null,
+      songbirdsSummoned: this.songbirdsSummoned,
+      members: this.songbirdsMembers || 0,
+      songbirdsSpd: Math.round(this.songbirdsSpd * 10) / 10,
+      songbirdsNextAv: this.songbirdsSummoned ? this.nextAvOfSongbirds() : null,
+      worldRemakingActive: !!(this.characters.Robin && this.characters.Robin.worldRemakingActive),
+      e1Tally: Math.round((this.robinE1Tally || 0) * 10) / 10,
+      specialGuestTarget: this.robinSpecialGuestTarget || null,
+      specialGuestTurns: this.robinSpecialGuestTurnsLeft || 0,
+      energyMax: typeof this.robinEnergyMax === 'function' ? this.robinEnergyMax() : null,
+      lcNewMelodyTurns: this.robinNewMelodyTurns || 0,
+      lcNoctis: !!this.robinLcNoctisActive,
+      lcStoryHealTurns: this.robinLcStoryHealTurns || 0,
+    } : null;
     return { sp, spMax: this.getSpMax(), spRecord: this.sparklePresent ? this.sparkleSpRecord : undefined,
-      energy, stacks, av, tameStacks: this.tameStacks, nofStacks: this.huohuoNofStacks, icaTally: Math.round(this.icaTally), himeko };
+      energy, stacks, av, tameStacks: this.tameStacks, nofStacks: this.huohuoNofStacks, icaTally: Math.round(this.icaTally), himeko, robin };
   },
 
   captureSnapshot(actorName, opts) {
@@ -465,16 +589,33 @@ function bdStateKey(state) {
 
 function bdFormulaHtml(inst) {
   const parts = [];
+  if (inst.type === 'True') {
+    parts.push(`<div class="bd-formula-row"><strong>True DMG (E1)</strong><span>${bdNum(inst.effectiveStat)} tally × ${bdNum(inst.mult * 100, 2)}% = ${bdNum(inst.base)}</span></div>`);
+    if (inst.statSources && inst.statSources.length) {
+      parts.push(`<div class="bd-sub"><span class="bd-muted">Tally:</span>${bdSources(inst.statSources, 'flat')}</div>`);
+    }
+    parts.push(`<div class="bd-formula-row"><strong>True DMG ignores</strong><span>CRIT / DEF / RES / DMG% / Vulnerability; not an attack</span></div>`);
+    parts.push(`<div class="bd-formula-row bd-total"><strong>Instance damage</strong><span>= ${bdNum(inst.damage)} (True DMG)</span></div>`);
+    return parts.join('');
+  }
   if (inst.type !== 'Elation') {
     parts.push(`<div class="bd-formula-row"><strong>${bdEsc(inst.statType)} base</strong><span>${bdNum(inst.effectiveStat)}` +
       (inst.menuStat !== undefined && Math.abs(inst.effectiveStat - inst.menuStat) > 0.001 ? ` (menu ${bdNum(inst.menuStat)})` : '') +
       (inst.atkMul !== 1 ? ` × ${bdNum(inst.atkMul, 4)} [set ATK mult]` : '') +
       ` × ${bdNum(inst.mult, 4)} [mult] = ${bdNum(inst.base)}</span></div>`);
     if (inst.statSources && inst.statSources.length) {
-      parts.push(`<div class="bd-sub"><span class="bd-muted">${inst.statType}% / multipliers:</span>${bdSources(inst.statSources)}</div>`);
+      const isRobinHp = inst.statType === 'HP' && (inst.actorName === 'Robin' || inst.actorName === 'Songbirds');
+      if (isRobinHp) {
+        parts.push(`<div class="bd-sub"><span class="bd-muted">Max HP / sources:</span>${bdSources(inst.statSources, 'flat')}</div>`);
+      } else {
+        parts.push(`<div class="bd-sub"><span class="bd-muted">${inst.statType}% / multipliers:</span>${bdSources(inst.statSources)}</div>`);
+      }
     }
     if (inst.atkMulSources && inst.atkMulSources.length) {
       parts.push(`<div class="bd-sub"><span class="bd-muted">ATK multiplier:</span>${bdSources(inst.atkMulSources)}</div>`);
+    }
+    if (inst.atkFlat > 0) {
+      parts.push(`<div class="bd-sub"><span class="bd-muted">Flat ATK:</span>${bdSources(inst.atkFlatSources, 'flat')}</div>`);
     }
   }
   if (inst.type === 'Elation') {
@@ -508,8 +649,10 @@ function bdStatsHtml(state) {
   const s = state.stats;
   if (!s) return '<div class="bd-empty">No character stats for this entry.</div>';
   const rows = [
-    ['ATK', s.isHpScaler ? `${bdNum(s.atk)} (unused)` : `${bdNum(s.effectiveAtk)} (menu ${bdNum(s.atk)}, +${bdNum(s.atkPct, 1)}% ×${bdNum(s.atkMul, 2)})`],
-    ['HP', bdNum(s.hp)],
+    ['ATK', s.isHpScaler ? `${bdNum(s.atk)} (unused)` : `${bdNum(s.effectiveAtk)} (menu ${bdNum(s.atk)}, +${bdNum(s.atkPct, 1)}% ×${bdNum(s.atkMul, 2)}${s.atkFlat ? ` +${bdNum(s.atkFlat, 1)} flat` : ''})`],
+    ['HP', s.effectiveHp !== undefined && Math.abs(s.effectiveHp - s.hp) > 0.001
+      ? `${bdNum(s.effectiveHp)} (menu ${bdNum(s.hp)}${s.hpBonusPct ? `, +${bdNum(s.hpBonusPct, 1)}%` : ''})`
+      : bdNum(s.hp)],
     ['DEF', bdNum(s.def)],
     ['SPD', `${bdNum(s.spd, 1)}${s.spd !== s.baseSpd ? ` (base ${bdNum(s.baseSpd, 1)})` : ''}`],
     ['CRIT Rate', `${bdNum(s.cr, 1)}%${s.crFixed ? ' (fixed)' : ''}`],
@@ -574,6 +717,30 @@ function bdResourcesHtml(state) {
     if (h.sailStacks > 0) hk.push(`Sail ${h.sailStacks} (${h.sailTurnsLeft}t)`);
     parts.push(`Himeko • Nova: ${hk.join(', ')}`);
   }
+  if (r.robin) {
+    const rb = r.robin;
+    let rt = `Robin: Vibes ${rb.vibes}/${rb.maxVibes}`;
+    if (rb.groove) rt += `, Groove ${rb.groove}`;
+    if (rb.songbirdsSummoned) {
+      const names = ['Bessie', 'Drummie', 'Paddie'].slice(0, rb.members || 1).join(', ');
+      rt += `, Songbirds on field (${rb.members}/3: ${names}, SPD ${bdNum(rb.songbirdsSpd, 1)}, next AV ${bdNum(rb.songbirdsNextAv, 1)})`;
+    } else {
+      rt += ', Songbirds off field';
+    }
+    if (rb.feverActive) rt += ', Fever active';
+    if (rb.countdownActive) rt += `, Fever countdown (SPD ${bdNum(rb.countdownSpd, 1)}, next AV ${bdNum(rb.countdownNextAv, 1)})`;
+    if (rb.e1Tally) rt += `, E1 tally ${bdNum(rb.e1Tally, 1)}`;
+    if (rb.specialGuestTarget) {
+      const sgActive = typeof this.robinSpecialGuestActiveFor === 'function' && this.robinSpecialGuestActiveFor(rb.specialGuestTarget);
+      if (sgActive) rt += `, Special Guest ${rb.specialGuestTarget} (${rb.specialGuestTurns > 0 ? `${rb.specialGuestTurns}t` : 'last turn'})`;
+    }
+    if (rb.energyMax && rb.energyMax > 140) rt += `, Energy cap ${bdNum(rb.energyMax, 0)}`;
+    if (rb.lcNewMelodyTurns) rt += `, New Melody ${rb.lcNewMelodyTurns}t`;
+    if (rb.lcNoctis) rt += ', Noctis';
+    if (rb.lcStoryHealTurns) rt += `, LC Outgoing Healing ${rb.lcStoryHealTurns}t`;
+    if (rb.worldRemakingActive) rt += ', World-Remaking 4pc active';
+    parts.push(rt);
+  }
   return `<div class="bd-resources"><strong>Resources at this instant:</strong> ${bdEsc(parts.join(' · '))}</div>`;
 }
 
@@ -609,7 +776,8 @@ function renderBreakdownContent(entry) {
     parts.push('<table class="bd-table bd-instances"><thead><tr><th>#</th><th>Type</th><th>Mult</th><th>Damage</th><th>State</th></tr></thead><tbody>');
     instances.forEach((inst, i) => {
       const g = stateGroups.find(x => x.start <= i && i <= x.end);
-      parts.push(`<tr><td>${i + 1}</td><td>${bdEsc(inst.type)} · ${bdEsc(inst.actorName)}</td><td>${bdNum(inst.mult, 4)}</td>
+      const multText = inst.type === 'True' ? `${bdNum(inst.mult * 100, 2)}%` : bdNum(inst.mult, 4);
+      parts.push(`<tr><td>${i + 1}</td><td>${bdEsc(inst.type)} · ${bdEsc(inst.actorName)}</td><td>${multText}</td>
         <td class="dmg">${bdNum(inst.damage)}</td><td class="bd-muted">state #${stateGroups.indexOf(g) + 1}</td></tr>`);
     });
     parts.push(`</tbody><tfoot><tr><th colspan="3">Sum of instances → log damage</th><th class="dmg">${bdNum(total)} → ${bdNum(entry.details.damage ?? Math.round(total), 0)}</th><th></th></tr></tfoot></table>`);

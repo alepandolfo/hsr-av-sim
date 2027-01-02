@@ -72,6 +72,7 @@ Object.assign(Simulator.prototype, {
     this.dhptSummonSouldragon(actor, details);
     this.dhptApplyA2(actor, details);
     details.shield_skill = `+${buffs.shield_skill_pct}% ATK +${buffs.shield_skill_flat} (${buffs.shield_duration}t)`;
+    this.notifyShield(actor, details);
     // Sacerdos 4pc: Skill targets one ally (the designated Bondmate).
     this.triggerGearHook('onAllyAbility', actor, this.dhptBondmate, details);
   },
@@ -83,14 +84,20 @@ Object.assign(Simulator.prototype, {
     if (!dhpt || !this.souldragonSummoned) return;
     const buffs = this.configs.DanHengPermansorTerrae.dhpt_buffs;
     const gained = this.gainEnergy(dhpt, buffs.a4_bondmate_energy, false);
-    const before = this.souldragonActionPoints;
-    this.souldragonActionPoints = Math.min(
-      before + buffs.a4_souldragon_adv_pct * ACTION_POINT_PER_PERCENT,
-      BASE_ACTION_POINTS
-    );
-    if (details && this.souldragonActionPoints > before) {
-      details.a4_energy = Math.round(gained * 10) / 10;
-      details.a4_souldragon_adv = buffs.a4_souldragon_adv_pct;
+    const blocked = this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+      && this.robinAdvanceBlocked(dhpt.name, 'Souldragon');
+    if (!blocked) {
+      const before = this.souldragonActionPoints;
+      this.souldragonActionPoints = Math.min(
+        before + buffs.a4_souldragon_adv_pct * ACTION_POINT_PER_PERCENT,
+        BASE_ACTION_POINTS
+      );
+      if (details && this.souldragonActionPoints > before) {
+        details.a4_energy = Math.round(gained * 10) / 10;
+        details.a4_souldragon_adv = buffs.a4_souldragon_adv_pct;
+      }
+    } else if (details) {
+      details.special_guest_advance_blocked = true;
     }
   },
 
@@ -102,6 +109,7 @@ Object.assign(Simulator.prototype, {
 
     let dmg = this.baseDamage(actor, data.abilities.ult.mult);
     details.ult_shield = `+${buffs.shield_skill_pct}% ATK +${buffs.shield_skill_flat}`;
+    this.notifyShield(actor, details);
     this.dhptSummonSouldragon(actor, details);
 
     // Enhance Souldragon for 2 actions (+2 with E2) and boost its AV by 100% (E2).
@@ -109,11 +117,15 @@ Object.assign(Simulator.prototype, {
       + (this.dhptEidolon >= 2 ? (buffs.e2_extra_fua_actions || 0) : 0);
     details.enhanced_actions = this.souldragonEnhancedActions;
     if (this.dhptEidolon >= 2) {
-      this.souldragonActionPoints = Math.min(
-        this.souldragonActionPoints + buffs.e2_fua_adv_pct * ACTION_POINT_PER_PERCENT,
-        BASE_ACTION_POINTS
-      );
-      details.e2_souldragon_adv = buffs.e2_fua_adv_pct;
+      const blocked = this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+        && this.robinAdvanceBlocked(actor.name, 'Souldragon');
+      if (!blocked) {
+        this.souldragonActionPoints = Math.min(
+          this.souldragonActionPoints + buffs.e2_fua_adv_pct * ACTION_POINT_PER_PERCENT,
+          BASE_ACTION_POINTS
+        );
+        details.e2_souldragon_adv = buffs.e2_fua_adv_pct;
+      }
     }
 
     // E1: +1 SP and Bondmate +18% All-Type RES PEN for 3 turns.
@@ -142,6 +154,7 @@ Object.assign(Simulator.prototype, {
       details.redoubt = `+${data.lc_redoubt_dmg_pct}% DMG (+${data.lc_redoubt_summon_pct || 0}% ${bondName}, ${dur}t)`;
       if (data.lc_heal_pct) {
         details.lc_heal = `${data.lc_heal_pct}% ATK all + ${data.lc_heal_lowest_pct || data.lc_heal_pct}% lowest`;
+        if (this.robinOnAllyHealOrShield) this.robinOnAllyHealOrShield(actor, details, 'heal');
       }
     }
     return dmg;
@@ -165,6 +178,7 @@ Object.assign(Simulator.prototype, {
       shield_talent: `+${buffs.shield_talent_pct}% ATK +${buffs.shield_talent_flat}`,
       shield_a6: `+5% ATK +100 (${this.characterOrder[0]})`,
     };
+    this.notifyShield(dhpt, details);
 
     let dmg = 0;
     if (this.souldragonEnhancedActions > 0) {
@@ -196,7 +210,11 @@ Object.assign(Simulator.prototype, {
     }
 
     this.souldragonActionPoints = 0;
-    if (dmg > 0) details.damage = Math.round(dmg);
+    if (dmg > 0) {
+      details.damage = Math.round(dmg);
+      // Robin • Summeretto: Souldragon's attack counts as an ally/memosprite attack (Talent + Special Guest).
+      if (this.robinOnAllyAttack) this.robinOnAllyAttack({ name: 'Souldragon' }, details, 'souldragon_attack');
+    }
     this.pushLog({
       globalAv: Math.round(this.globalAv * 10) / 10,
       cycle,

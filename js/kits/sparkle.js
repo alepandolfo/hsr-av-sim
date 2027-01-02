@@ -84,10 +84,17 @@ Object.assign(Simulator.prototype, {
       if (spread.length) details.sparkle_e6_spread = spread.join(', ');
     }
 
-    // 50% Action Advance; never advances Sparkle herself.
+    // 50% Action Advance; never advances Sparkle herself. Blocked for other allies while Sparkle is Special Guest.
     if (targetName !== 'Sparkle') {
-      this.advance(target, buffs.skill_advance_pct || 50);
-      details.sparkle_advance = buffs.skill_advance_pct || 50;
+      const blocked = this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+        && this.robinAdvanceBlocked(actor.name, targetName);
+      if (blocked) {
+        details.sparkle_advance = 0;
+        details.special_guest_advance_blocked = true;
+      } else {
+        this.advance(target, buffs.skill_advance_pct || 50, undefined, actor.name);
+        details.sparkle_advance = buffs.skill_advance_pct || 50;
+      }
     } else {
       details.sparkle_advance = 0;
     }
@@ -155,7 +162,7 @@ Object.assign(Simulator.prototype, {
     const adv = data.lc_advance_on_ult_pct || 0;
     if (adv > 0) {
       for (const name of this.characterOrder) {
-        this.advance(this.characters[name], adv);
+        this.advance(this.characters[name], adv, undefined, actor.name);
       }
       details.sparkle_lc_advance = adv;
     }

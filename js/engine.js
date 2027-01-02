@@ -10,6 +10,7 @@ class Simulator {
     this.damageByCharacter = {};
     this.damageByCharacter.Ica = {cycle0:0, cycle1:0, cycle2:0, total:0, under300:0};
     this.damageByCharacter.Souldragon = {cycle0:0, cycle1:0, cycle2:0, total:0, under300:0};
+    this.damageByCharacter.Songbirds = {cycle0:0, cycle1:0, cycle2:0, total:0, under300:0};
     this.tameStacks = 0;
 
     this.ashveilBaitActive = false;
@@ -62,6 +63,7 @@ class Simulator {
     this.bladeE6TriggeredThisTurn = false;
 
     this.buffStack = [];
+    this.lastUltDealtDamage = false;
     this.followupQueue = [];
     this.exQueue = [];
     this.flushingEx = false;
@@ -105,9 +107,35 @@ class Simulator {
     this.dhptBondmate = null;
     this.dhptE1TurnsLeft = 0;
     this.souldragonSummoned = false;
+    this.souldragonBaseSpd = 165;
     this.souldragonSpd = 165;
     this.souldragonActionPoints = 0;
     this.souldragonEnhancedActions = 0;
+
+    this.robinVibes = 0;
+    this.robinGroove = 0;
+    this.robinFeverActive = false;
+    this.robinCountdownActive = false;
+    this.robinCountdownActionPoints = 0;
+    this.robinCountdownSpd = 0;
+    this.robinTurnContext = false;
+    this.robinFirstVibesThisTurn = false;
+    this.robinHealShieldVibesUsedThisTurn = false;
+    this.robinE2TriggeredThisTurn = false;
+    this.robinE1Tally = 0;
+    this.robinSpecialGuestTarget = null;
+    this.robinSpecialGuestTurnsLeft = 0;
+    this.robinE6FeverFirstDone = false;
+    this.robinLastUltAttackDetails = null;
+    this.robinNewMelodyTurns = 0;
+    this.robinLcNoctisActive = false;
+    this.robinLcStoryHealTurns = 0;
+    this.robinLcStoryHealPending = false;
+    this.songbirdsSummoned = false;
+    this.songbirdsMembers = 0;
+    this.songbirdsBaseSpd = 0;
+    this.songbirdsSpd = 0;
+    this.songbirdsActionPoints = 0;
 
     this.sparklePresent = false;
     this.sparkleEidolon = 0;
@@ -263,7 +291,8 @@ class Simulator {
       if (name === 'DanHengPermansorTerrae') {
         this.dhptPresent = true;
         this.dhptEidolon = data.eidolon || 0;
-        this.souldragonSpd = data.souldragon_spd || 165;
+        this.souldragonBaseSpd = data.souldragon_spd || 165;
+        this.souldragonSpd = this.souldragonBaseSpd;
       }
       if (name === 'Sparkle') {
         const eid = data.eidolon || 0;
@@ -363,6 +392,7 @@ class Simulator {
         punklordeCd2Active:false,
         atkBuffs:[],
         dmgBuffs:[],
+        cdBuffs:[],
         huohuoRotIdx:0,
         sparkleCd:null,
         sparkleCipherTurnsLeft:0,
@@ -377,6 +407,35 @@ class Simulator {
       this.turnAvs[name] = [];
       this.advancesByCharacter[name] = [];
     }
+
+    // Summer Songbirds (Robin's memosprite): dynamic config/state kept OUT of characterOrder
+    // and character loops; its stats derive from Robin (70% Max HP, inherited CR/CD).
+    if (this.configs.Robin) {
+      const sim = this;
+      const robinData = this.configs.Robin;
+      this.configs.Songbirds = {
+        display_name: 'Summer Songbirds',
+        path: robinData.path,
+        get hp() { return sim.getSongbirdsMaxHp(); },
+        get atk() { return robinData.atk || 0; },
+        get def() { return robinData.def || 0; },
+        get cr() { return robinData.cr || 0; },
+        get cd() { return robinData.cd || 0; },
+        get dmg_bonus() { return 0; },
+        get break_effect() { return 0; },
+        get ehr() { return 0; },
+        get effect_res() { return 0; },
+      };
+      this.characters.Songbirds = {
+        name: 'Songbirds', baseSpd: 0, spd: 0, actionPoints: 0,
+        energy: 0, energy_max: 0, err: 0,
+        stacks: {}, actionCount: 0,
+        actionsByCycle: {0:0,1:0,2:0}, actionsUnder300: 0,
+        atkBuffs: [], dmgBuffs: [], cdBuffs: [],
+      };
+      this.turnAvs.Songbirds = [];
+      this.advancesByCharacter.Songbirds = [];
+    }
   }
 
   gainEnergy(actor, amount, isFixed = false) {
@@ -384,7 +443,10 @@ class Simulator {
     if (!data || !data.energy_max || amount <= 0) return 0;
     const err = isFixed ? 0 : (data.err || 0);
     const gained = amount * (1 + err);
-    actor.energy = Math.min(actor.energy + gained, data.energy_max);
+    const maxEnergy = (actor.name === 'Robin' && typeof this.robinEnergyMax === 'function')
+      ? this.robinEnergyMax()
+      : data.energy_max;
+    actor.energy = Math.min(actor.energy + gained, maxEnergy);
     return gained;
   }
 
@@ -425,7 +487,93 @@ class Simulator {
     if (relic && typeof relic.getOutgoingHealingPct === 'function') pct += relic.getOutgoingHealingPct(this, actorName);
     const ornament = this.getOrnament(actorName);
     if (ornament && typeof ornament.getOutgoingHealingPct === 'function') pct += ornament.getOutgoingHealingPct(this, actorName);
+    if (typeof this.robinLcOutgoingHealingPct === 'function') pct += this.robinLcOutgoingHealingPct(actorName);
     return pct;
+  }
+
+  // Conditional Max HP% from gear (e.g. World-Remaking Deliverer 4pc).
+  getMaxHpPct(actorName, sources) {
+    let pct = 0;
+    const relic = this.getRelic(actorName);
+    if (relic && typeof relic.getMaxHpPct === 'function') {
+      const v = relic.getMaxHpPct(this, actorName) || 0;
+      if (v) { pct += v; if (sources) sources.push([relic.name, v]); }
+    }
+    const ornament = this.getOrnament(actorName);
+    if (ornament && typeof ornament.getMaxHpPct === 'function') {
+      const v = ornament.getMaxHpPct(this, actorName) || 0;
+      if (v) { pct += v; if (sources) sources.push([ornament.name, v]); }
+    }
+    return pct;
+  }
+
+  // Team-wide DMG% granted by a wearer's gear (e.g. World-Remaking Deliverer 4pc).
+  getGearTeamDmgBonusPct(attackerName, trace) {
+    let pct = 0;
+    for (const name of this.characterOrder) {
+      const relic = this.getRelic(name);
+      if (relic && typeof relic.getTeamDmgBonusPct === 'function') {
+        const v = relic.getTeamDmgBonusPct(this, name, attackerName) || 0;
+        if (v) { pct += v; if (trace) trace.push([relic.name, v]); }
+      }
+      const ornament = this.getOrnament(name);
+      if (ornament && typeof ornament.getTeamDmgBonusPct === 'function') {
+        const v = ornament.getTeamDmgBonusPct(this, name, attackerName) || 0;
+        if (v) { pct += v; if (trace) trace.push([ornament.name, v]); }
+      }
+    }
+    return pct;
+  }
+
+  // Whether the character's own summoned memosprite is currently on the field.
+  wearerMemospriteOnField(actorName) {
+    if (actorName === 'Hyacine') return !!(this.characters.Hyacine && this.characters.Hyacine.icaSummoned);
+    if (actorName === 'DanHengPermansorTerrae') return !!(this.dhptPresent && this.souldragonSummoned);
+    if (actorName === 'Robin') return !!(this.characters.Robin && this.songbirdsSummoned);
+    return false;
+  }
+
+  // Team-wide SPD% granted by a wearer's gear (e.g. Amphoreus 2pc).
+  // Effects sharing the same gear name do not stack.
+  getGearTeamSpdPct(targetName) {
+    let pct = 0;
+    const seen = new Set();
+    for (const name of this.characterOrder) {
+      const relic = this.getRelic(name);
+      if (relic && typeof relic.getTeamSpdPct === 'function' && !seen.has(relic.name)) {
+        const v = relic.getTeamSpdPct(this, name, targetName) || 0;
+        if (v) { pct += v; seen.add(relic.name); }
+      }
+      const ornament = this.getOrnament(name);
+      if (ornament && typeof ornament.getTeamSpdPct === 'function' && !seen.has(ornament.name)) {
+        const v = ornament.getTeamSpdPct(this, name, targetName) || 0;
+        if (v) { pct += v; seen.add(ornament.name); }
+      }
+    }
+    return pct;
+  }
+
+  // Recompute ally and summon/memosprite SPD when a memosprite enters/leaves the field.
+  refreshGearSpdBuffs() {
+    for (const name of this.characterOrder) {
+      this.recomputeActorSpd(this.characters[name]);
+    }
+    const lcTeamSpd = (this.configs.Robin && typeof this.robinNewMelodyTeamSpdPct === 'function')
+      ? this.robinNewMelodyTeamSpdPct() : 0;
+    if (this.dhptPresent) {
+      this.souldragonSpd = this.souldragonBaseSpd * (1 + (this.getGearTeamSpdPct('Souldragon') + lcTeamSpd) / 100);
+    }
+    if (this.characters.Songbirds) {
+      if (this.songbirdsSummoned && this.songbirdsBaseSpd > 0) {
+        const e4Pct = (this.configs.Robin && typeof this.robinE4SongbirdsSpdPct === 'function')
+          ? this.robinE4SongbirdsSpdPct() : 0;
+        // Songbirds base SPD is a snapshot of Robin's SPD at summon, so all-allies SPD
+        // buffs active on Robin at summon (e.g. Rise and Sing New Melody) are already included.
+        this.songbirdsSpd = this.songbirdsBaseSpd * (1 + (this.getGearTeamSpdPct('Songbirds') + e4Pct) / 100);
+      }
+      this.characters.Songbirds.baseSpd = this.songbirdsBaseSpd;
+      this.characters.Songbirds.spd = this.songbirdsSpd;
+    }
   }
 
   triggerGearHook(hookName, actor, ...args) {
@@ -524,6 +672,12 @@ class Simulator {
     if (actor.name === 'Sparkle' && this.sparkleE1SpdActive) {
       pct += ((this.configs.Sparkle?.sparkle_buffs?.e1_spd_pct) || 15) / 100;
     }
+    const gearSpd = this.getGearTeamSpdPct(actor.name);
+    if (gearSpd) pct += gearSpd / 100;
+    if (this.configs.Robin && typeof this.robinNewMelodyTeamSpdPct === 'function') {
+      const lcSpd = this.robinNewMelodyTeamSpdPct();
+      if (lcSpd) pct += lcSpd / 100;
+    }
     actor.spd = actor.baseSpd * (1 + pct);
     if (ELATION_CHARACTERS.includes(actor.name)) this.updateAhaInstantSpd();
   }
@@ -550,7 +704,13 @@ class Simulator {
   }
 
   notifyHeal(actor, details) {
+    if (this.robinOnAllyHealOrShield) this.robinOnAllyHealOrShield(actor, details, 'heal');
     this.triggerGearHook('onHeal', actor, details);
+  }
+
+  notifyShield(actor, details) {
+    if (this.robinOnAllyHealOrShield) this.robinOnAllyHealOrShield(actor, details, 'shield');
+    if (actor) this.triggerGearHook('onShield', actor, details);
   }
 
   notifyFollowup(actor) {
@@ -594,6 +754,7 @@ class Simulator {
   getNextActor() {
     let best=null, bestAv=Infinity;
     for (const name of this.characterOrder) {
+      if (name === 'Robin' && this.robinFeverActive) continue; // off-timeline during Fever
       const c=this.characters[name];
       const av=(BASE_ACTION_POINTS-c.actionPoints)/c.spd;
       if (av<bestAv) { bestAv=av; best=name; }
@@ -619,6 +780,20 @@ class Simulator {
       const sdAv = (BASE_ACTION_POINTS - this.souldragonActionPoints) / this.souldragonSpd;
       if (sdAv < bestAv) { bestAv = sdAv; best = '__SOULDRAGON__'; }
     }
+    if (this.characters.Songbirds && this.songbirdsSummoned && this.songbirdsSpd > 0) {
+      if (this.songbirdsActionPoints > BASE_ACTION_POINTS) {
+        this.songbirdsActionPoints = BASE_ACTION_POINTS;
+      }
+      const sbAv = (BASE_ACTION_POINTS - this.songbirdsActionPoints) / this.songbirdsSpd;
+      if (sbAv < bestAv) { bestAv = sbAv; best = '__SONGBIRDS__'; }
+    }
+    if (this.robinCountdownActive && this.robinCountdownSpd > 0) {
+      if (this.robinCountdownActionPoints > BASE_ACTION_POINTS) {
+        this.robinCountdownActionPoints = BASE_ACTION_POINTS;
+      }
+      const rfAv = (BASE_ACTION_POINTS - this.robinCountdownActionPoints) / this.robinCountdownSpd;
+      if (rfAv < bestAv) { bestAv = rfAv; best = '__ROBIN_FEVER__'; }
+    }
     // Enemy turn flag: tie-breaks go to player-side units (strict <).
     if (this.enemySpd > 0) {
       if (this.enemyActionPoints > BASE_ACTION_POINTS) {
@@ -634,17 +809,24 @@ class Simulator {
     const delta=targetAv-this.globalAv;
     if (delta<=0) return;
     for (const name of this.characterOrder) {
+      if (name === 'Robin' && this.robinFeverActive) continue;
       const c=this.characters[name];
       c.actionPoints += c.spd*delta;
     }
     if (this.countdownActive) {
       this.countdownActionPoints += this.countdownSpd*delta;
     }
+    if (this.robinCountdownActive) {
+      this.robinCountdownActionPoints += this.robinCountdownSpd*delta;
+    }
     if (this.ahaInstantActive) {
       this.ahaInstantActionPoints += this.ahaInstantSpd*delta;
     }
     if (this.dhptPresent && this.souldragonSummoned) {
       this.souldragonActionPoints += this.souldragonSpd*delta;
+    }
+    if (this.characters.Songbirds && this.songbirdsSummoned && this.songbirdsSpd > 0) {
+      this.songbirdsActionPoints += this.songbirdsSpd*delta;
     }
     if (this.enemySpd > 0) {
       this.enemyActionPoints += this.enemySpd*delta;
@@ -653,6 +835,7 @@ class Simulator {
   }
 
   nextAvOf(name) {
+    if (name === 'Songbirds') return this.nextAvOfSongbirds();
     const c=this.characters[name];
     return Math.round((this.globalAv+(BASE_ACTION_POINTS-c.actionPoints)/c.spd)*10)/10;
   }
@@ -808,6 +991,11 @@ class Simulator {
       });
       this.himekoResolveProtocolTriggers();
     }
+
+    // Robin • Summeretto: We Are the Melody — +20% AV (self), +6 Vibes, +30% ally DMG (2t).
+    if (this.characters.Robin && this.configs.Robin.technique_used) {
+      this.applyRobinTechniqueStartEffects();
+    }
   }
 
   run() {
@@ -819,6 +1007,10 @@ class Simulator {
     this.applySparkleStartEffects();
     this.applySundayStartEffects();
     this.applyHimekoStartEffects();
+    if (this.characters.Robin && typeof this.applyRobinStartEffects === 'function') {
+      this.applyRobinStartEffects();
+    }
+    this.refreshGearSpdBuffs();
     for (const name of this.characterOrder) {
       this.triggerGearHook('onBattleStart', this.characters[name]);
     }
@@ -837,6 +1029,12 @@ class Simulator {
       } else if (actorName === '__SOULDRAGON__') {
         const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.souldragonActionPoints) / this.souldragonSpd);
         next = this.globalAv + avToNext;
+      } else if (actorName === '__SONGBIRDS__') {
+        const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.songbirdsActionPoints) / this.songbirdsSpd);
+        next = this.globalAv + avToNext;
+      } else if (actorName === '__ROBIN_FEVER__') {
+        const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.robinCountdownActionPoints) / this.robinCountdownSpd);
+        next = this.globalAv + avToNext;
       } else if (actorName === '__ENEMY__') {
         const avToNext = Math.max(0, (BASE_ACTION_POINTS - this.enemyActionPoints) / this.enemySpd);
         next = this.globalAv + avToNext;
@@ -846,17 +1044,49 @@ class Simulator {
       }
       if (next > MAX_AV) break;
       this.advanceTime(next);
+      // New turn of any target: reset per-turn Robin Vibes/Groove/E2 flags.
+      if (this.configs.Robin) {
+        this.robinTurnContext = true;
+        this.robinFirstVibesThisTurn = false;
+        this.robinHealShieldVibesUsedThisTurn = false;
+        this.robinE2TriggeredThisTurn = false;
+      }
       if (actorName === '__COUNTDOWN__') {
         this.processCountdownTurn(this.cycleAt(this.globalAv));
       } else if (actorName === '__AHA_INSTANT__') {
         this.processAhaInstantTurn(this.cycleAt(this.globalAv));
+        if (this.configs.Robin) {
+          this.checkUltimates();
+          this.flushFollowupQueue();
+          this.flushExQueue();
+        }
       } else if (actorName === '__SOULDRAGON__') {
         this.processSouldragonTurn(this.cycleAt(this.globalAv));
+        if (this.configs.Robin) {
+          this.checkUltimates();
+          this.flushFollowupQueue();
+          this.flushExQueue();
+        }
+      } else if (actorName === '__SONGBIRDS__') {
+        this.processSongbirdsTurn(this.cycleAt(this.globalAv));
+        if (this.configs.Robin) {
+          this.checkUltimates();
+          this.flushFollowupQueue();
+          this.flushExQueue();
+        }
+      } else if (actorName === '__ROBIN_FEVER__') {
+        this.processRobinFeverCountdownTurn(this.cycleAt(this.globalAv));
+        if (this.configs.Robin) {
+          this.checkUltimates();
+          this.flushFollowupQueue();
+          this.flushExQueue();
+        }
       } else if (actorName === '__ENEMY__') {
         this.processEnemyTurn(this.cycleAt(this.globalAv));
       } else {
         this.processTurn(this.characters[actorName]);
       }
+      if (this.configs.Robin) this.robinTurnContext = false;
     }
   }
 
@@ -985,6 +1215,14 @@ class Simulator {
     if (this.sundayPresent) this.sundayOnTurnStart(actor);
     this.sacerdosOnTurnStart(actor);
 
+    // Robin • Summeretto Special Guest: duration -1 at the start of the holder's turn;
+    // remains active during the turn it reaches 0 and expires at the end of that turn.
+    if (this.configs.Robin && this.robinSpecialGuestTarget === actor.name && this.robinSpecialGuestTurnsLeft > 0) {
+      this.robinSpecialGuestTurnsLeft--;
+      if (this.robinSpecialGuestTurnsLeft <= 0) actor._robinSpecialGuestExpire = true;
+    }
+    if (this.configs.Robin && typeof this.robinOnTurnStart === 'function') this.robinOnTurnStart(actor);
+
     if (actor.name==='Acheron') {
       actor.acheronFollowupUsedThisTurn = false;
       if (this.acheronThunderCoreTurnsLeft > 0) {
@@ -1089,6 +1327,15 @@ class Simulator {
     if (this.sparklePresent) this.sparkleOnTurnEnd(actor);
     if (this.sundayPresent) this.sundayOnTurnEnd(actor);
     this.sacerdosOnTurnEnd(actor);
+    if (this.configs.Robin && typeof this.robinOnTurnEnd === 'function') this.robinOnTurnEnd(actor);
+    // Clear Special Guest after the holder's last active turn (unless recast this turn).
+    if (actor._robinSpecialGuestExpire) {
+      actor._robinSpecialGuestExpire = false;
+      if (this.robinSpecialGuestTarget === actor.name && this.robinSpecialGuestTurnsLeft <= 0) {
+        this.robinSpecialGuestTarget = null;
+        this.robinSpecialGuestTurnsLeft = 0;
+      }
+    }
     // Clear the extra-turn marker only after the extra turn itself has ended.
     if (isHimekoExtraTurn) actor.himekoExtraTurn = false;
   }
@@ -1186,6 +1433,24 @@ class Simulator {
         if (trace) trace.defRedSources.push([sunDef.label, sunDef.pct]);
       }
     }
+    // Robin • Summeretto: Fever Zone — allies ignore (15% + Vibes × 0.5%; 16% base at E3) DEF.
+    if (this.robinFeverActive && this.configs.Robin) {
+      const pct = (typeof this.robinZoneDefIgnorePct === 'function')
+        ? this.robinZoneDefIgnorePct()
+        : ((this.configs.Robin.robin_buffs?.fever_zone_def_ignore_pct ?? 15)
+          + this.robinVibes * (this.configs.Robin.robin_buffs?.fever_zone_def_ignore_per_vibes_pct ?? 0.5));
+      defRed += pct / 100;
+      if (trace) trace.defRedSources.push([`Robin • Summeretto · Zone (Vibes ${this.robinVibes})`, pct]);
+    }
+    // To Evernight's Stars (LC · Noctis): all ally memosprites ignore X% DEF.
+    if (this.configs.Robin && this.robinLcNoctisActive && (this.configs.Robin.lc_noctis_def_ignore_pct || 0) > 0) {
+      const isMemoDmg = actorName === 'Ica' || actorName === 'Songbirds' || !!opts.sundaySummonOf;
+      if (isMemoDmg) {
+        const pct = this.configs.Robin.lc_noctis_def_ignore_pct;
+        defRed += pct / 100;
+        if (trace) trace.defRedSources.push(["To Evernight's Stars · Noctis (LC)", pct]);
+      }
+    }
     defRed = Math.min(defRed, 1.0);
     const defMul = this.defMultiplier(defRed);
 
@@ -1247,6 +1512,12 @@ class Simulator {
         if (trace && p) trace.resSources.push(['Sparkle · A6 Nocturne (Dreamdiver holder)', -p * 100]);
       }
     }
+    // Robin • Summeretto E2: Ally targets' All-Type RES PEN +18%.
+    if (this.configs.Robin && typeof this.robinHasEidolon === 'function' && this.robinHasEidolon(2)) {
+      const pct = this.configs.Robin.robin_buffs?.e2_res_pen_pct ?? 18;
+      res -= pct / 100;
+      if (trace) trace.resSources.push(['Robin • Summeretto · E2 All-Type RES PEN', -pct]);
+    }
     const resMul = this.resMultiplier(res);
 
     let vuln = 0;
@@ -1282,6 +1553,20 @@ class Simulator {
       const p = this.sparkleFigmentStacks * per / 100;
       vuln += p;
       if (trace) trace.vulnSources.push([`Sparkle · Figment ×${this.sparkleFigmentStacks}${hasCipher ? ' (Cipher)' : ''}`, p * 100]);
+    }
+    // Robin • Summeretto: Summer Songbirds on field — enemies take +8/12/16% DMG
+    // by member count (Bessie/Drummie/Paddie). Applies to all DMG types except True DMG.
+    if (this.characters.Robin && this.songbirdsSummoned && !opts.isTrueDmg) {
+      const rb = this.configs.Robin.robin_buffs || {};
+      const table = this.robinHasEidolon(3)
+        ? (Array.isArray(rb.fever_vuln_members_lvl7_pct) ? rb.fever_vuln_members_lvl7_pct : [8.8, 13.2, 17.6])
+        : (Array.isArray(rb.fever_vuln_members_pct) ? rb.fever_vuln_members_pct : [8, 12, 16]);
+      const idx = Math.min(Math.max((this.songbirdsMembers || 1) - 1, 0), table.length - 1);
+      const p = (table[idx] ?? 0) / 100;
+      if (p > 0) {
+        vuln += p;
+        if (trace) trace.vulnSources.push([`Robin • Summeretto · Songbirds (${this.songbirdsMembers || 1}/3)`, p * 100]);
+      }
     }
     const vulnMul = 1 + vuln;
 
@@ -1445,6 +1730,20 @@ class Simulator {
       cd += zCd;
       if (trace) { trace.crSources.push(['MortenaxBlade · Infinite Fury Zone', zCr]); trace.cdSources.push(['MortenaxBlade · Infinite Fury Zone', zCd]); }
     }
+    // Per-character temporary CRIT DMG buffs (e.g. Robin • Summeretto A2).
+    const cdActor = this.characters[actorName];
+    if (cdActor && cdActor.cdBuffs && cdActor.cdBuffs.length) {
+      for (const b of cdActor.cdBuffs) {
+        cd += b.pct;
+        if (trace) trace.cdSources.push([b.label || b.id, b.pct]);
+      }
+    }
+    // Robin • Summeretto A6 "Rebuilt Harmony": +50% CR for Robin and Songbirds.
+    if (this.configs.Robin && (actorName === 'Robin' || actorName === 'Songbirds')) {
+      const a6Cr = this.configs.Robin.robin_buffs?.a6_cr_pct ?? 50;
+      cr += a6Cr;
+      if (trace) trace.crSources.push(['Robin • Summeretto · A6 Rebuilt Harmony', a6Cr]);
+    }
     if (actorName === 'Acheron') {
       if ((data.eidolon || 0) >= 1) {
         const e1Cr = data.e1_cr_vs_debuffed || 18;
@@ -1549,10 +1848,23 @@ class Simulator {
     const trace = this.createDamageTrace();
     let base;
     let statType, menuStat, effectiveStat, statSources = [], atkMul = 1, atkMulSources = [];
-    if (actor.name === 'MortenaxBlade' || actor.name === 'Hyacine' || actor.name === 'Huohuo') {
-      base = data.hp * mult;
-      statType = 'HP'; menuStat = data.hp; effectiveStat = data.hp;
-      statSources = [['Current HP (incl. active HP buffs)', data.hp]];
+    if (actor.name === 'MortenaxBlade' || actor.name === 'Hyacine' || actor.name === 'Huohuo'
+        || actor.name === 'Robin' || actor.name === 'Songbirds') {
+      const hpSources = [];
+      // Songbirds' Max HP is 70% of Robin's effective Max HP (Robin's gear HP% already included once).
+      const hpBonusPct = actor.name === 'Songbirds' ? 0 : this.getMaxHpPct(actor.name, hpSources);
+      const effectiveHp = data.hp * (1 + hpBonusPct / 100);
+      base = effectiveHp * mult;
+      statType = 'HP'; menuStat = data.hp; effectiveStat = effectiveHp;
+      if (actor.name === 'Songbirds') {
+        statSources = [['Songbirds Max HP (70% of Robin effective Max HP)', data.hp]];
+        const robinHpSources = [];
+        this.getMaxHpPct('Robin', robinHpSources);
+        for (const [label, pct] of robinHpSources) statSources.push([`Robin · ${label} (included)`, pct]);
+      } else {
+        statSources = [['Current HP (incl. active HP buffs)', data.hp]];
+        if (hpSources.length) statSources = statSources.concat(hpSources);
+      }
     } else {
       const relic = this.getRelic(actor.name);
       if (relic && typeof relic.getAtkMultiplier === 'function') {
@@ -1567,12 +1879,16 @@ class Simulator {
         if (m !== 1) atkMulSources.push([ornament.name, m]);
       }
       const atkPct = this.getAtkBonusPct(actor.name);
-      // Additive ATK% buffs (Huohuo Ult/A4, Night of Fright, Lushaka).
-      base = data.atk * (1 + atkPct / 100) * atkMul * mult;
+      const atkFlat = this.getAtkFlatBonus(actor.name);
+      const atkFlatSources = this.getAtkFlatSources(actor.name);
+      // Additive ATK% buffs (Huohuo Ult/A4, Night of Fright, Lushaka) and flat ATK (Robin A2).
+      base = (data.atk * (1 + atkPct / 100) * atkMul + atkFlat) * mult;
       statType = 'ATK'; menuStat = data.atk;
-      effectiveStat = data.atk * (1 + atkPct / 100) * atkMul;
+      effectiveStat = data.atk * (1 + atkPct / 100) * atkMul + atkFlat;
       statSources = this.getAtkBonusSources(actor.name);
       if (atkMulSources.length) statSources = statSources.concat(atkMulSources.map(([label, m]) => [label, (m - 1) * 100]));
+      trace.atkFlat = atkFlat;
+      trace.atkFlatSources = atkFlatSources;
     }
 
     let dmgBonus = (data.dmg_bonus || 0) / 100;
@@ -1627,6 +1943,9 @@ class Simulator {
         trace.dmgBonus.push([dmgOrnament.name, pct]);
       }
     }
+    // Gear on any ally that grants team-wide DMG% (e.g. World-Remaking Deliverer 4pc).
+    const gearTeamDmg = this.getGearTeamDmgBonusPct(actor.name, trace.dmgBonus);
+    if (gearTeamDmg) dmgBonus += gearTeamDmg / 100;
     // Himeko • Nova: Companion Protocols, E6, LC Sail DMG bonuses.
     if (this.himekoState) {
       for (const [label, pct] of this.himekoDmgBonusPct(actor.name, opts)) {
@@ -1650,6 +1969,23 @@ class Simulator {
         if (pct) trace.dmgBonus.push(['MortenaxBlade · A6 self (no other Nihility)', pct]);
       }
     }
+    // Robin • Summeretto: Fever — Robin and Songbirds DMG + (60% + Vibes × 2.0%; 66% / 2.2% at E3).
+    if (this.robinFeverActive && this.configs.Robin && (actor.name === 'Robin' || actor.name === 'Songbirds')) {
+      const rb = this.configs.Robin.robin_buffs || {};
+      const pct = (typeof this.robinFeverDmgPct === 'function')
+        ? this.robinFeverDmgPct()
+        : ((rb.fever_dmg_pct ?? 60) + this.robinVibes * (rb.fever_dmg_per_vibes_pct ?? 2.0));
+      dmgBonus += pct / 100;
+      trace.dmgBonus.push([`Robin • Summeretto · Fever (Vibes ${this.robinVibes})`, pct]);
+    }
+    // To Evernight's Stars (LC · Noctis): wearer and their memosprite deal +X% DMG.
+    if (this.configs.Robin && this.robinLcNoctisActive
+        && (this.configs.Robin.lc_wearer_memo_dmg_pct || 0) > 0
+        && (actor.name === 'Robin' || actor.name === 'Songbirds')) {
+      const pct = this.configs.Robin.lc_wearer_memo_dmg_pct;
+      dmgBonus += pct / 100;
+      trace.dmgBonus.push(["To Evernight's Stars · Noctis (LC)", pct]);
+    }
 
     const critMul = this.computeSharedCrit(actor.name, opts, trace);
     const { defMul, resMul, vulnMul } = this.computeDefResVuln(actor.name, opts, trace);
@@ -1668,6 +2004,8 @@ class Simulator {
       atkMulSources,
       mult,
       base,
+      atkFlat: trace.atkFlat || 0,
+      atkFlatSources: trace.atkFlatSources || [],
       dmgBonus: dmgBonus * 100,
       dmgBonusSources: trace.dmgBonus,
       critMul, cr: trace.cr, cd: trace.cd, crSources: trace.crSources, cdSources: trace.cdSources, crFixed: trace.crFixed,
@@ -1682,7 +2020,7 @@ class Simulator {
     return dmg;
   }
 
-  recordDamage(actorName, dmg, cycle) {
+  recordDamage(actorName, dmg, cycle, opts) {
     if (!this.damageByCharacter[actorName]) return;
     const bucket = Math.min(cycle, 2);
     this.damageByCharacter[actorName].total += dmg;
@@ -1690,6 +2028,8 @@ class Simulator {
     else if (bucket === 1) this.damageByCharacter[actorName].cycle1 += dmg;
     else this.damageByCharacter[actorName].cycle2 += dmg;
     if (this.globalAv<=300) this.damageByCharacter[actorName].under300 += dmg;
+    // Robin • Summeretto E1 tally (non-True DMG dealt by allies while Songbirds are on field).
+    if (this.robinOnAllyDamage) this.robinOnAllyDamage(actorName, dmg, opts || {});
   }
 
   executeAction(actor, action, cycle) {
@@ -1771,6 +2111,8 @@ class Simulator {
         this.sundaySkill(actor, details);
       } else if (actor.name==='HimekoNova') {
         this.himekoApplySkill(actor, details);
+      } else if (actor.name==='Robin') {
+        this.robinSkill(actor, details);
       }
       if (actor.name !== 'HimekoNova') this.triggerGearHook('onSkill', actor, details);
       this.skillDamageContext -= 1;
@@ -1804,6 +2146,8 @@ class Simulator {
       }
       else if (actor.name==='Sunday') dmg=this.baseDamage(actor, data.abilities.basic.mult);
       else if (actor.name==='HimekoNova') dmg=this.baseDamage(actor, data.abilities.basic.mult);
+      else if (actor.name==='Robin') dmg=this.baseDamage(actor, this.robinBasicMult ? this.robinBasicMult() : data.abilities.basic.mult);
+      this.triggerGearHook('onBasic', actor, details);
     }
 
     if (actor.name==='Huohuo') actor.huohuoRotIdx = (actor.huohuoRotIdx || 0) + 1;
@@ -1862,6 +2206,12 @@ class Simulator {
     }
 
     this.triggerAllyAttack(actor, details, 0, action);
+    if (this.configs.Robin) {
+      this.mergeRobinLogDetails(entry.details, details, true);
+      if (entry.details.robin_a4_energy !== undefined && actor.name === 'Robin') {
+        entry.details.energy = Math.round(actor.energy * 10) / 10;
+      }
+    }
 
     if (actor.name==='AventurineWaveflair') {
       const ab = data.abilities[action];
@@ -1915,9 +2265,10 @@ class Simulator {
     }
   }
 
-  // Per-character temporary ATK% / DMG% buffs (Huohuo Ult/A4, Night of Fright, Lushaka, E6).
+  // Per-character temporary ATK%/DMG% buffs (Huohuo Ult/A4, Night of Fright, Lushaka, E6).
   // turnsLeft === null -> permanent (Lushaka). Ticked at the start of the target's turn.
-  pushAtkBuff(name, id, pct, turnsLeft) {
+  // flat: additive flat ATK (e.g. Robin A2).
+  pushAtkBuff(name, id, pct, turnsLeft, flat, label) {
     const actor = this.characters[name];
     if (!actor) return;
     const list = actor.atkBuffs;
@@ -1925,8 +2276,12 @@ class Simulator {
     if (existing) {
       existing.pct = pct;
       existing.turnsLeft = turnsLeft;
+      existing.flat = flat || 0;
+      if (label !== undefined) existing.label = label;
     } else {
-      list.push({id, pct, turnsLeft});
+      const buff = {id, pct, turnsLeft, flat: flat || 0};
+      if (label !== undefined) buff.label = label;
+      list.push(buff);
     }
   }
 
@@ -1934,8 +2289,55 @@ class Simulator {
     const actor = this.characters[name];
     if (!actor) return 0;
     let pct = 0;
-    for (const b of actor.atkBuffs) pct += b.pct;
+    for (const b of actor.atkBuffs) pct += b.pct || 0;
     return pct;
+  }
+
+  getAtkFlatBonus(name) {
+    const actor = this.characters[name];
+    if (!actor) return 0;
+    let flat = 0;
+    for (const b of actor.atkBuffs) flat += b.flat || 0;
+    return flat;
+  }
+
+  getAtkFlatSources(name) {
+    const actor = this.characters[name];
+    if (!actor) return [];
+    const out = [];
+    for (const b of actor.atkBuffs) {
+      if (b.flat) out.push([b.label || b.id, b.flat]);
+    }
+    return out;
+  }
+
+  getEffectiveAtk(name) {
+    const data = this.configs[name];
+    const actor = this.characters[name];
+    if (!data || !actor) return 0;
+    let atkMul = 1;
+    const relic = this.getRelic(name);
+    if (relic && typeof relic.getAtkMultiplier === 'function') atkMul *= relic.getAtkMultiplier(this, name);
+    const ornament = this.getOrnament(name);
+    if (ornament && typeof ornament.getAtkMultiplier === 'function') atkMul *= ornament.getAtkMultiplier(this, name);
+    return data.atk * (1 + this.getAtkBonusPct(name) / 100) * atkMul + this.getAtkFlatBonus(name);
+  }
+
+  pushCdBuff(name, id, pct, turnsLeft, label) {
+    const actor = this.characters[name];
+    if (!actor) return;
+    if (!actor.cdBuffs) actor.cdBuffs = [];
+    const list = actor.cdBuffs;
+    const existing = list.find(b => b.id === id);
+    if (existing) {
+      existing.pct = pct;
+      existing.turnsLeft = turnsLeft;
+      if (label !== undefined) existing.label = label;
+    } else {
+      const buff = {id, pct, turnsLeft};
+      if (label !== undefined) buff.label = label;
+      list.push(buff);
+    }
   }
 
   pushDmgBuff(name, id, pct, turnsLeft) {
@@ -1960,7 +2362,7 @@ class Simulator {
   }
 
   tickTempBuffs(actor) {
-    for (const key of ['atkBuffs', 'dmgBuffs']) {
+    for (const key of ['atkBuffs', 'dmgBuffs', 'cdBuffs']) {
       const list = actor[key];
       if (!list || !list.length) continue;
       let expired = false;
@@ -1984,6 +2386,10 @@ class Simulator {
         const actor=this.characters[name]; const data=this.configs[name];
         if (name==='Acheron') {
           if ((actor.stacks.slashed_dream||0) >= data.slashed_dream_max) ready.push({name,prio:data.ult_priority||0,idx});
+        } else if (name==='Robin') {
+          const ultCost = data.abilities.ult.energy_cost || 0;
+          const hasTarget = this.characterOrder.some(n => n !== 'Robin');
+          if (hasTarget && actor.energy >= ultCost) ready.push({name,prio:data.ult_priority||0,idx});
         } else {
           if (actor.energy >= data.abilities.ult.energy_cost) ready.push({name,prio:data.ult_priority||0,idx});
         }
@@ -2176,6 +2582,9 @@ class Simulator {
       if (actor.name==='HimekoNova') {
         dmg = this.himekoUlt(actor, details);
       }
+      if (actor.name==='Robin') {
+        this.robinUlt(actor, details);
+      }
     }
 
     // Huohuo: Night of Fright proc + Divine Provision trigger on any ally's Ultimate.
@@ -2210,7 +2619,7 @@ class Simulator {
       details.certified_banger = this.aventurineCertifiedBanger;
     }
 
-    this.pushLog({globalAv:Math.round(this.globalAv*10)/10,cycle,character:actor.name,action:'ult',
+    const ultLogEntry = this.pushLog({globalAv:Math.round(this.globalAv*10)/10,cycle,character:actor.name,action:'ult',
       sp:this.skillPoints,nextAv:this.nextAvOf(actor.name),details:{...details}});
     this.resetDebuffBudget();
 
@@ -2222,9 +2631,15 @@ class Simulator {
       this.hyacineIcaAttack(actor, cycle, 'ult');
     }
 
+    this.lastUltDealtDamage = dmg > 0;
+    this.robinLastUltAttackDetails = null;
     this.triggerAllyAttack(actor, {}, 0, 'ult');
     this.flushFollowupQueue();
     this.flushExQueue();
+    if (this.configs.Robin && this.robinLastUltAttackDetails) {
+      this.mergeRobinLogDetails(ultLogEntry.details, this.robinLastUltAttackDetails);
+      this.robinLastUltAttackDetails = null;
+    }
     if (this.himekoState) this.himekoResolveProtocolTriggers();
   }
 
@@ -2252,6 +2667,8 @@ class Simulator {
       const heal = this.configs.Hyacine.hp * buffs.e1_heal_on_attack_pct/100 * this.getHyacineHealingMultiplier();
       this.icaTally += heal;
       details.e1_heal_added = Math.round(heal);
+      // Hyacine E1 heal counts as teammate healing for Robin's A4/Talent.
+      if (this.robinOnAllyHealOrShield) this.robinOnAllyHealOrShield(this.characters.Hyacine, details, 'heal');
     }
     if (this.zoneActive && this.characters.MortenaxBlade) {
       // Talent "All Karma Comes Due": re-inflicts/refreshes Balefire Bind (2 turns).
@@ -2263,13 +2680,22 @@ class Simulator {
     if (this.characters.Ashveil) this.ashveilBaitTrigger(actor, {...details}, depth, source);
     if (this.characters.MortenaxBlade && this.zoneActive) this.mortenaxChargeGain(actor, {...details}, depth, source);
     if (this.dhptPresent && actor.name === this.dhptBondmate) this.dhptOnBondmateAttack(details, source);
+    // Robin • Summeretto Talent: an ally target's attack grants 1 Vibes.
+    if (this.robinOnAllyAttack) this.robinOnAllyAttack(actor, details, source, depth);
     if (actor.name !== 'Acheron') {
       this.tryAcheronEX('ally attack: ' + actor.name + ' ' + source, depth);
     }
     this.flushExQueue();
   }
 
-  advance(actor, pct, avOverride) {
+  advance(actor, pct, avOverride, sourceName) {
+    if (!actor) return 0;
+    const src = sourceName || actor.name;
+    // Special Guest cannot make other friendly targets gain action advance.
+    if (this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+        && this.robinAdvanceBlocked(src, actor.name)) {
+      return 0;
+    }
     const before = actor.actionPoints;
     actor.actionPoints = Math.min(actor.actionPoints + pct * ACTION_POINT_PER_PERCENT, BASE_ACTION_POINTS);
     const applied = actor.actionPoints - before;
@@ -2277,6 +2703,7 @@ class Simulator {
     if (applied > 0 && this.advancesByCharacter[actor.name]) {
       this.advancesByCharacter[actor.name].push({ av, pts: applied });
     }
+    return applied;
   }
 
 }

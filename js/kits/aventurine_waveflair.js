@@ -87,7 +87,9 @@ Object.assign(Simulator.prototype, {
       details,
     });
     this.aventurineAddLcStack();
-    this.triggerAllyAttack(actor, {}, 0, 'elation_skill');
+    const atkDetails = {};
+    this.triggerAllyAttack(actor, atkDetails, 0, 'elation_skill');
+    if (this.configs.Robin) this.mergeRobinLogDetails(details, atkDetails);
   },
 
   aventurineFireAhaInstantElation() {
@@ -135,7 +137,9 @@ Object.assign(Simulator.prototype, {
       details,
     });
     this.aventurineAddLcStack();
-    this.triggerAllyAttack(actor, {}, 0, 'elation_skill');
+    const atkDetails = {};
+    this.triggerAllyAttack(actor, atkDetails, 0, 'elation_skill');
+    if (this.configs.Robin) this.mergeRobinLogDetails(details, atkDetails);
   },
 
   aventurineAllyAttackTrigger(actor, details, depth, source) {

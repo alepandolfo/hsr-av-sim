@@ -85,6 +85,7 @@ Object.assign(Simulator.prototype, {
       // Extra Skill from Talent uses Skill's HP cost (and can feed E6 once per turn window).
       this.bladeConsumeHp(this.configs.MortenaxBlade.skill_hp_cost_pct || 10, esDetails, 'enhanced_skill');
       this.triggerAllyAttack(mblade,details,depth+1,'mblade_followup');
+      if (this.configs.Robin && details) this.mergeRobinLogDetails(esDetails, details);
     }
   },
 

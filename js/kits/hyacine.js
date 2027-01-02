@@ -130,6 +130,8 @@ Object.assign(Simulator.prototype, {
     details.damage = Math.round(dmg);
 
     this.recordDamage('Ica', dmg, cycle);
+    // Robin • Summeretto: Ica's attack counts as an ally/memosprite attack (Talent + Special Guest).
+    if (this.robinOnAllyAttack) this.robinOnAllyAttack({ name: 'Ica' }, details, 'ica_attack');
 
     if (data.lc_enemy_dmg_taken_pct) {
       this.enemyDmgTakenDebuff = data.lc_enemy_dmg_taken_pct/100;
@@ -193,6 +195,7 @@ Object.assign(Simulator.prototype, {
     if (actor.icaFirstSummon) { gain+=data.first_summon_bonus; actor.icaFirstSummon=false; }
     this.gainEnergy(actor, gain, false);
     actor.icaSummoned=true;
+    this.refreshGearSpdBuffs();
     details.ica_summoned=true;
     details.hyacine_energy=Math.round(actor.energy*10)/10;
   }

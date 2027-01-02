@@ -235,6 +235,7 @@ function onCharacterChange(i) {
   updateAshveilE1Visibility(i);
   const opts = CHARACTER_OPTIONS[name]?.lc_options || [{name:'Default'}];
   lcSelect.innerHTML = opts.map((o,idx)=>`<option value="${idx}">${o.name}</option>`).join('');
+  lcSelect.value = String(data.default_lc ?? 0);
   onLcChange(i);
   document.getElementById(`ornament-${i}`).value = data.default_ornament || 'None';
   document.getElementById(`relic-${i}`).value = data.default_relic || 'None';
@@ -858,6 +859,18 @@ function collectConfig() {
       if (lc.lc_sail_ult_dmg_pct!==undefined) data.lc_sail_ult_dmg_pct=lc.lc_sail_ult_dmg_pct;
       if (lc.lc_sail_max_stacks!==undefined) data.lc_sail_max_stacks=lc.lc_sail_max_stacks;
       if (lc.lc_sail_turns!==undefined) data.lc_sail_turns=lc.lc_sail_turns;
+      if (lc.lc_hp_pct!==undefined) data.lc_hp_pct=lc.lc_hp_pct;
+      if (lc.lc_ult_sp_gain!==undefined) data.lc_ult_sp_gain=lc.lc_ult_sp_gain;
+      if (lc.lc_start_adv_pct!==undefined) data.lc_start_adv_pct=lc.lc_start_adv_pct;
+      if (lc.lc_new_melody_turns!==undefined) data.lc_new_melody_turns=lc.lc_new_melody_turns;
+      if (lc.lc_team_spd_pct!==undefined) data.lc_team_spd_pct=lc.lc_team_spd_pct;
+      if (lc.lc_noctis_def_ignore_pct!==undefined) data.lc_noctis_def_ignore_pct=lc.lc_noctis_def_ignore_pct;
+      if (lc.lc_wearer_memo_dmg_pct!==undefined) data.lc_wearer_memo_dmg_pct=lc.lc_wearer_memo_dmg_pct;
+      if (lc.lc_memo_disappear_energy!==undefined) data.lc_memo_disappear_energy=lc.lc_memo_disappear_energy;
+      if (lc.lc_skill_team_dmg_pct!==undefined) data.lc_skill_team_dmg_pct=lc.lc_skill_team_dmg_pct;
+      if (lc.lc_skill_team_dmg_turns!==undefined) data.lc_skill_team_dmg_turns=lc.lc_skill_team_dmg_turns;
+      if (lc.lc_memo_outgoing_heal_pct!==undefined) data.lc_memo_outgoing_heal_pct=lc.lc_memo_outgoing_heal_pct;
+      if (lc.lc_memo_outgoing_heal_turns!==undefined) data.lc_memo_outgoing_heal_turns=lc.lc_memo_outgoing_heal_turns;
     }
 
     data.relic = relic;
@@ -899,6 +912,7 @@ function actionTagClass(a){
   if(['ult','skill','basic'].includes(a)) return a;
   if(a==='ica_attack') return 'ica_attack';
   if(a==='souldragon_attack') return 'souldragon_attack';
+  if(a==='songbirds_attack') return 'songbirds_attack';
   if(a==='countdown') return 'countdown';
   if(a==='elation_skill') return 'elation_skill';
   if(a==='aha_instant') return 'aha_instant';
@@ -912,11 +926,26 @@ function fmtNum(n) {
   return Math.round(n).toLocaleString();
 }
 
+function fmtDec(n, digits) {
+  const m = Math.pow(10, digits === undefined ? 1 : digits);
+  return (Math.round(n * m) / m).toLocaleString(undefined, { maximumFractionDigits: digits === undefined ? 1 : digits });
+}
+
 function formatDetails(e) {
   const d = e.details || {};
   const parts = [];
 
   if (e.action === 'countdown') {
+    if (d.fever_countdown) {
+      parts.push('<span class="d-hi">Fever countdown</span>');
+      if (d.vibes_before !== undefined) parts.push(`Vibes ${d.vibes_before}→${d.vibes} (-${d.vibes_deducted})`);
+      if (d.robin_e6_energy !== undefined) parts.push(`E6 +${d.robin_e6_energy} E`);
+      if (d.lc_energy !== undefined) parts.push(`LC E +${fmtDec(d.lc_energy, 1)}`);
+      if (d.robin_fever_ended) parts.push('Songbirds disappeared · Fever ended');
+      if (d.robin_action_advance_pct) parts.push(`Robin action +${d.robin_action_advance_pct}%`);
+      if (d.robin_next_av !== undefined) parts.push(`Next Robin AV ${d.robin_next_av}`);
+      return parts.join('<span class="d-sep">·</span>');
+    }
     parts.push('Countdown fired');
     if (d.zone_dispelled) parts.push('Zone dispelled');
     return parts.join('<span class="d-sep">·</span>');
@@ -953,6 +982,8 @@ function formatDetails(e) {
     if (d.himeko_assist_uses !== undefined) parts.push(`Assist ${d.himeko_assist_uses}/${d.himeko_assist_cap}`);
     if (d.himeko_semaphore !== undefined) parts.push(`Semaphore ${d.himeko_semaphore}t`);
     if (d.himeko_technique_energy !== undefined) parts.push(`Skill E +${d.himeko_technique_energy}`);
+    if (d.vibes !== undefined) parts.push(`Vibes ${d.vibes_before !== undefined ? `${d.vibes_before}→` : ''}${d.vibes}`);
+    if (d.technique_dmg) parts.push(`Ally DMG ${d.technique_dmg}`);
     if (d.energy !== undefined) parts.push(`E ${d.energy}`);
     if (d.imprison) parts.push('Imprison');
     if (d.enemy_action_delay) parts.push(`Delay ${d.enemy_action_delay}`);
@@ -967,6 +998,24 @@ function formatDetails(e) {
     parts.push(`via ${src}`);
   }
   if (e.action === 'ica_attack' && d.source) parts.push(`from ${d.source}`);
+  if (e.action === 'songbirds_attack') {
+    parts.push('<span class="d-hi">Chirrup Quartet</span>');
+    if (d.members !== undefined) {
+      let membersTxt = `Members ${d.members}/3`;
+      if (d.robin_members_after !== undefined && d.robin_members_after !== d.members) membersTxt += ` → ${d.robin_members_after}/3`;
+      parts.push(membersTxt);
+    }
+    if (d.mult_pct !== undefined) parts.push(`${d.mult_pct}% Max HP`);
+    if (d.chirrup_damage !== undefined) parts.push(`Chirrup ${fmtNum(d.chirrup_damage)}`);
+    if (d.true_damage !== undefined) parts.push(`<span class="d-hi">True DMG ${fmtNum(d.true_damage)}</span>`);
+    if (d.e1_pct !== undefined) parts.push(`E1 ${d.e1_pct}% tally`);
+    if (d.e1_tally_before !== undefined && d.e1_tally_after !== undefined) {
+      parts.push(`E1 Tally ${fmtNum(d.e1_tally_before)} → ${fmtNum(d.e1_tally_after)}`);
+    } else if (d.e1_tally_after !== undefined) {
+      parts.push(`Tally → ${fmtNum(d.e1_tally_after)}`);
+    }
+    if (d.robin_energy_gained !== undefined) parts.push(`Robin E +${d.robin_energy_gained}`);
+  }
 
   // Aventurine • Waveflair Elation tags
   if (e.action === 'elation_skill') {
@@ -1040,6 +1089,55 @@ function formatDetails(e) {
   if (d.countdown_started) parts.push('Countdown start');
   if (d.e1_countdown_delay) parts.push(`Delay -${d.e1_countdown_delay}`);
   if (d.eagle_advance) parts.push(`Eagle +${d.eagle_advance}%`);
+  if (d.world_remaking) parts.push(`World-Remaking 4pc ${d.world_remaking}`);
+  if (d.world_remaking_ended) parts.push('World-Remaking 4pc ended');
+  if (d.songbirds_summoned) {
+    parts.push(`Summon ${MEMOSPRITES.Songbirds.label} (Bessie)`);
+    if (d.songbirds_spd !== undefined) parts.push(`SPD ${d.songbirds_spd}`);
+    if (d.near_sea_heartbeat_energy !== undefined) parts.push(`Near the Sea's Heartbeat E +${d.near_sea_heartbeat_energy}`);
+  }
+  if (d.songbirds_heal !== undefined) {
+    parts.push(`Heal Songbirds ${fmtNum(d.songbirds_heal)}${d.songbirds_heal_pct !== undefined ? ` (${d.songbirds_heal_pct}% Max HP)` : ''}`);
+  }
+  if (d.robin_drummie) parts.push('Drummie summoned');
+  if (d.robin_paddie) parts.push('Paddie summoned');
+  if (d.robin_fever) parts.push('<span class="d-hi">Fever</span>');
+  if (d.robin_groove_gained) parts.push(`Groove +${d.robin_groove_gained}`);
+  if (d.robin_groove_consumed) parts.push(`Groove -${d.robin_groove_consumed} → ${d.robin_groove}`);
+  else if (d.robin_groove_gained && d.robin_groove !== undefined) parts.push(`Groove ${d.robin_groove}`);
+  if (d.robin_a4_energy !== undefined) parts.push(`A4 +${d.robin_a4_energy} E`);
+  if (d.robin_members_before !== undefined && d.robin_members_after !== undefined
+      && d.robin_members_before !== d.robin_members_after && e.action !== 'songbirds_attack') {
+    parts.push(`Songbirds members ${d.robin_members_before}/3 → ${d.robin_members_after}/3`);
+  }
+  if (d.robin_a2_target) {
+    const a2Val = d.robin_a2_type === 'atk' ? `ATK +${fmtDec(d.robin_a2_value, 1)}` : `CD +${fmtDec(d.robin_a2_value, 2)}%`;
+    parts.push(`A2 ${d.robin_a2_target} ${a2Val}`);
+  }
+  if (d.robin_special_guest_target) {
+    parts.push(`<span class="d-hi">Special Guest → ${d.robin_special_guest_target}</span> (${d.robin_special_guest}t)`);
+  }
+  if (d.robin_ult_advance) parts.push(`Advance +${d.robin_ult_advance}%`);
+  if (d.robin_ult_energy_given !== undefined) parts.push(`Ally E +${fmtDec(d.robin_ult_energy_given, 1)} (${d.robin_ult_energy_pct}% Max)`);
+  if (d.robin_special_guest_vibes) parts.push(`Special Guest +${d.robin_special_guest_vibes} Vibes`);
+  if (d.robin_e2_bonus) parts.push(`E2 +${d.robin_e2_bonus} Vibes`);
+  if (d.robin_e4_vibes) parts.push(`E4 +${d.robin_e4_vibes} Vibes`);
+  if (d.robin_e4_spd_pct !== undefined) {
+    parts.push(`E4 SPD +${fmtDec(d.robin_e4_spd_pct, 2)}%${d.robin_songbirds_spd !== undefined ? ` (Songbirds ${fmtDec(d.robin_songbirds_spd, 1)})` : ''}`);
+  }
+  if (d.robin_e6_energy !== undefined) parts.push(`E6 +${fmtDec(d.robin_e6_energy, 1)} E`);
+  if (d.lc_start_adv_pct) parts.push(`LC advance +${d.lc_start_adv_pct}%`);
+  if (d.lc_new_melody_turns) parts.push(`New Melody ${d.lc_new_melody_turns}t (+${d.lc_team_spd_pct || 0}% team SPD)`);
+  if (d.lc_sp_gain) parts.push(`LC SP +${d.lc_sp_gain}`);
+  if (d.lc_memory_curtain) parts.push(`LC team DMG ${d.lc_memory_curtain}`);
+  if (d.lc_outgoing_heal_pct) parts.push(`LC OH +${d.lc_outgoing_heal_pct}%`);
+  if (d.lc_noctis) parts.push('<span class="d-hi">Noctis</span>');
+  if (d.lc_energy !== undefined) parts.push(`LC E +${fmtDec(d.lc_energy, 1)}`);
+  if (d.true_damage !== undefined && e.action !== 'songbirds_attack') parts.push(`True DMG ${fmtNum(d.true_damage)}`);
+  if (d.special_guest_advance_blocked) parts.push('Special Guest: advance blocked');
+  if (d.vibes_gained !== undefined && !(e.action === 'technique')) {
+    parts.push(`Vibes ${d.vibes_before !== undefined ? `${d.vibes_before}→` : ''}${d.vibes} (+${d.vibes_gained})`);
+  }
   if (d.bait_sp_refund) parts.push('SP +1 (Bait)');
   if (d.after_rain) parts.push('<span class="d-hi">After Rain</span>');
   if (d.ica_summoned) parts.push('Summon Ica');
@@ -1243,9 +1341,17 @@ function renderSummaryTable(sim) {
     const sdEnhanced = sim.log.filter(e=>e.character==='Souldragon' && e.details.souldragon_enhanced).length;
     html+=`<tr class="${slotClassForCharacter('Souldragon', slotMap)}"><td class="char-name">${MEMOSPRITES.Souldragon.label}</td><td colspan="4" class="details">${sdActions} action(s), ${sdEnhanced} enhanced FUA(s)</td><td>—</td></tr>`;
   }
+  const sbActions = sim.log.filter(e=>e.character==='Songbirds').length;
+  if ((sim.songbirdsSummoned || sbActions > 0) && isMemospriteVisible(sim, 'Songbirds')) {
+    html+=`<tr class="${slotClassForCharacter('Songbirds', slotMap)}"><td class="char-name">${MEMOSPRITES.Songbirds.label}</td><td colspan="4" class="details">${sbActions} chirrup quartet(s)</td><td>—</td></tr>`;
+  }
   const cdActions = sim.log.filter(e=>e.character==='Infinite Fury').length;
   if (cdActions > 0) {
     html+=`<tr class="${slotClassForCharacter('Infinite Fury', slotMap)}"><td class="char-name">Infinite Fury (countdown)</td><td colspan="4" class="details">${cdActions} countdown(s)</td><td>—</td></tr>`;
+  }
+  const rfActions = sim.log.filter(e=>e.character==='Fever Countdown').length;
+  if (rfActions > 0) {
+    html+=`<tr><td class="char-name">Fever Countdown</td><td colspan="4" class="details">${rfActions} countdown(s)</td><td>—</td></tr>`;
   }
   const enemyTurnActions = sim.log.filter(e=>e.character==='Enemy' && e.action==='enemy_turn').length;
   if (enemyTurnActions > 0) {
@@ -1397,6 +1503,15 @@ function renderDamageTable(sim) {
       <td class="dmg">${Math.round(sd.cycle2).toLocaleString()}</td>
       <td class="dmg">${Math.round(sd.total).toLocaleString()}</td>
       <td class="dmg">${Math.round(sd.under300).toLocaleString()}</td></tr>`;
+  }
+  const sb = sim.damageByCharacter.Songbirds;
+  if (sb && sb.total>0 && isMemospriteVisible(sim, 'Songbirds')) {
+    grand.cycle0+=sb.cycle0; grand.cycle1+=sb.cycle1; grand.cycle2+=sb.cycle2; grand.total+=sb.total; grand.under300+=sb.under300;
+    html+=`<tr class="${slotClassForCharacter('Songbirds', slotMap)}"><td class="char-name">${MEMOSPRITES.Songbirds.label}</td><td class="dmg">${Math.round(sb.cycle0).toLocaleString()}</td>
+      <td class="dmg">${Math.round(sb.cycle1).toLocaleString()}</td>
+      <td class="dmg">${Math.round(sb.cycle2).toLocaleString()}</td>
+      <td class="dmg">${Math.round(sb.total).toLocaleString()}</td>
+      <td class="dmg">${Math.round(sb.under300).toLocaleString()}</td></tr>`;
   }
   html+=`<tr style="border-top:2px solid var(--border)"><td><strong>Team Total</strong></td>
     <td class="dmg"><strong>${Math.round(grand.cycle0).toLocaleString()}</strong></td>

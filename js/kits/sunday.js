@@ -233,17 +233,28 @@ Object.assign(Simulator.prototype, {
     this.triggerGearHook('onAllyAbility', actor, targetName, details);
 
     // Immediate action: 100% advance for the ally and their summon (not for Harmony allies).
+    // Blocked for other friendly targets while Sunday is Special Guest.
     if (!this.sundayIsHarmony(targetName)) {
       const advPct = buffs.skill_advance_pct ?? 100;
-      this.advance(target, advPct);
-      details.sunday_advance = advPct;
+      const blocked = this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+        && this.robinAdvanceBlocked(actor.name, targetName);
+      if (blocked) {
+        details.special_guest_advance_blocked = true;
+      } else {
+        this.advance(target, advPct, undefined, actor.name);
+        details.sunday_advance = advPct;
+      }
       if (this.dhptPresent && this.souldragonSummoned && this.dhptBondmate === targetName) {
-        const before = this.souldragonActionPoints;
-        this.souldragonActionPoints = Math.min(
-          before + advPct * ACTION_POINT_PER_PERCENT,
-          BASE_ACTION_POINTS
-        );
-        if (this.souldragonActionPoints > before) details.sunday_summon_advance = advPct;
+        const sdBlocked = this.configs.Robin && typeof this.robinAdvanceBlocked === 'function'
+          && this.robinAdvanceBlocked(actor.name, 'Souldragon');
+        if (!sdBlocked) {
+          const before = this.souldragonActionPoints;
+          this.souldragonActionPoints = Math.min(
+            before + advPct * ACTION_POINT_PER_PERCENT,
+            BASE_ACTION_POINTS
+          );
+          if (this.souldragonActionPoints > before) details.sunday_summon_advance = advPct;
+        }
       }
     }
 

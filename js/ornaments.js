@@ -90,6 +90,14 @@ const ORNAMENT_SETS = {
     },
   },
 
+  Amphoreus2pc: {
+    name: 'Amphoreus, The Eternal Land (2pc)',
+    description: "CRIT Rate +8% (in UI). While the wearer's memosprite is on the field, increases all allies' SPD by 8%. This effect cannot be stacked.",
+    getTeamSpdPct(sim, wearerName) {
+      return sim.wearerMemospriteOnField(wearerName) ? 8 : 0;
+    },
+  },
+
   None: {
     name: 'None',
     description: 'No ornament set bonus.',
