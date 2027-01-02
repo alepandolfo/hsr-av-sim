@@ -84,11 +84,22 @@
     box-shadow:0 12px 30px rgba(0,0,0,0.45); max-width:calc(100vw - 24px); }
   .menu-dropdown.hidden { display:none; }
   .menu-dropdown button { width:100%; margin:0; padding:8px 12px; font-size:13px; text-align:left; white-space:nowrap; }
+  .team-menu-wrap { position:relative; display:inline-flex; align-items:stretch; gap:2px; }
+  .team-menu-btn { margin:0; padding:8px 9px; font-size:12px; line-height:1.2; }
+  .saved-teams-menu { left:0; right:auto; min-width:300px; }
+  .saved-teams-list { display:flex; flex-direction:column; gap:4px; max-height:min(60vh, 360px); overflow-y:auto; }
+  .saved-team-item { display:flex; align-items:center; gap:4px; }
+  .menu-dropdown .saved-team-load { flex:1 1 auto; width:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .menu-dropdown .saved-team-icon-btn { flex:0 0 auto; width:auto; padding:8px 9px; text-align:center; line-height:1.2; }
+  .menu-dropdown .saved-team-refresh { background:rgba(180,150,60,0.10); border-color:#5a4a24; color:#d4b96a; }
+  .menu-dropdown .saved-team-delete { background:rgba(170,70,70,0.10); border-color:#5a2e2e; color:#d99191; }
+  .menu-dropdown .saved-team-add { background:rgba(70,140,95,0.10); border-color:#2f523b; color:#8fc4a2; }
+  .saved-teams-empty { padding:4px 6px; color:var(--muted); font-size:13px; }
   /* Stacked topbar (toggled by updateTopbarLayout when tabs would collide with actions):
      Team tab + gear + Calculate on top, remaining tabs below a separator line */
   .topbar.stacked { justify-content:flex-start; column-gap:6px; row-gap:10px; }
   .topbar.stacked .tabs { display:contents; }
-  .topbar.stacked .tab[data-tab="builds"] { order:1; }
+  .topbar.stacked .team-menu-wrap { order:1; }
   .topbar.stacked .topbar-actions { order:1; margin-left:auto; justify-content:flex-end; }
   .topbar.stacked::after { content:''; order:2; flex:0 0 100%; height:1px; background:var(--border); }
   .topbar.stacked .tab:not([data-tab="builds"]) { order:3; }

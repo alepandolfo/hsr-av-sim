@@ -12,7 +12,11 @@
 
 <div class="topbar">
   <div class="tabs" role="tablist">
-    <button class="tab active" data-tab="builds" onclick="switchTab('builds')">Team</button>
+    <div class="team-menu-wrap">
+      <button class="tab active" data-tab="builds" onclick="switchTab('builds')">Team</button>
+      <button id="saved-teams-menu-btn" class="secondary team-menu-btn" onclick="toggleSavedTeamsMenu()" aria-label="Saved teams" aria-haspopup="true" aria-expanded="false" title="Saved teams">&#9662;</button>
+      <div id="saved-teams-menu" class="menu-dropdown saved-teams-menu hidden" role="menu"></div>
+    </div>
     <button class="tab" data-tab="log" onclick="switchTab('log')">Action Log</button>
     <button class="tab" data-tab="summary" onclick="switchTab('summary')">Action Count</button>
     <button class="tab" data-tab="damage" onclick="switchTab('damage')">Damage</button>
@@ -23,7 +27,6 @@
       <div id="settings-menu" class="menu-dropdown hidden" role="menu">
         <button class="secondary" role="menuitem" onclick="loadDefault()">Load Default Team</button>
         <button class="secondary" role="menuitem" onclick="saveBuilds()">Save Builds</button>
-        <button class="secondary" role="menuitem" onclick="saveDefaultTeam()">Save Default Team</button>
         <button class="secondary" role="menuitem" onclick="restoreFactoryDefault()">Restore Factory Default</button>
       </div>
     </div>

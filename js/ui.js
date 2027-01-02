@@ -1,6 +1,6 @@
 const SLOT_COUNT = 4;
 const SLOT_COLORS = ['#6ea8fe', '#34d399', '#fbbf24', '#f472b6'];
-const STORAGE_KEYS = { builds: 'hsr_av_builds', defaultTeam: 'hsr_av_default_team', characterBuilds: 'hsr_av_character_builds' };
+const STORAGE_KEYS = { builds: 'hsr_av_builds', defaultTeam: 'hsr_av_default_team', characterBuilds: 'hsr_av_character_builds', savedTeams: 'hsr_av_saved_teams' };
 const SLOT_FIELDS = ['char','hp','atk','def','spd','cr','cd','breakeffect','healboost','dmgbonus','ehr','err','effectres','eidolon','ultprio','lc','s','relic','ornament','energypct','sdstart','himekoenemies'];
 const slotsContainer = document.getElementById('slots');
 
@@ -747,6 +747,128 @@ function restoreFactoryDefault() {
   }
   applyState(DEFAULT_STATE);
   alert('Factory default team restored.');
+}
+
+const INITIAL_SAVED_TEAMS = [
+  ['Acheron', 'Ashveil', 'MortenaxBlade', 'Hyacine'],
+  ['AventurineWaveflair', 'Ashveil', 'MortenaxBlade', 'Hyacine'],
+  ['HimekoNova', 'Sunday', 'DanHengPermansorTerrae', 'Sparkle'],
+];
+
+function readSavedTeams() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.savedTeams);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(t => t && Array.isArray(t.slots));
+  } catch (e) {
+    console.warn('Failed to read saved teams:', e);
+    return [];
+  }
+}
+
+function writeSavedTeams(teams) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.savedTeams, JSON.stringify(teams));
+    return true;
+  } catch (e) {
+    alert('Could not save teams: ' + e.message);
+    return false;
+  }
+}
+
+function buildTeamStateFromCharacters(chars) {
+  const builds = readCharacterBuilds();
+  const slots = [];
+  for (let i=0; i<SLOT_COUNT; i++) {
+    const char = typeof chars[i] === 'string' && CHARACTER_LIBRARY[chars[i]] ? chars[i] : '';
+    const saved = char && builds[char] && typeof builds[char] === 'object' ? builds[char] : null;
+    applySlotState(i, saved ? Object.assign({}, saved, { char }) : { char });
+    slots.push(collectSlotState(i));
+  }
+  return {
+    slots,
+    enemy: Object.assign({}, DEFAULT_STATE.enemy),
+    ahaBaseSpd: DEFAULT_STATE.ahaBaseSpd,
+  };
+}
+
+function initSavedTeams() {
+  let raw;
+  try {
+    raw = localStorage.getItem(STORAGE_KEYS.savedTeams);
+  } catch (e) {
+    console.warn('Failed to read saved teams:', e);
+    return;
+  }
+  if (raw !== null) return;
+  writeSavedTeams(INITIAL_SAVED_TEAMS.map(buildTeamStateFromCharacters));
+}
+
+function savedTeamLabel(team) {
+  const names = (team.slots || [])
+    .map(s => s && s.char && CHARACTER_LIBRARY[s.char] ? (CHARACTER_LIBRARY[s.char].display_name || s.char) : '')
+    .filter(Boolean);
+  return names.length ? names.join(' · ') : '(empty team)';
+}
+
+function renderSavedTeamsMenu() {
+  const menu = document.getElementById('saved-teams-menu');
+  if (!menu) return;
+  const teams = readSavedTeams() || [];
+  let html = '';
+  if (teams.length) {
+    html += '<div class="saved-teams-list">';
+    teams.forEach((team, idx) => {
+      html += `<div class="saved-team-item">
+        <button type="button" class="secondary saved-team-load" role="menuitem" onclick="event.stopPropagation(); loadSavedTeam(${idx})" title="Load team">${savedTeamLabel(team)}</button>
+        <button type="button" class="secondary saved-team-icon-btn saved-team-refresh" onclick="event.stopPropagation(); updateSavedTeam(${idx})" title="Replace with current team" aria-label="Replace with current team">&#8635;</button>
+        <button type="button" class="secondary saved-team-icon-btn saved-team-delete" onclick="event.stopPropagation(); deleteSavedTeam(${idx})" title="Delete saved team" aria-label="Delete saved team">&#128465;</button>
+      </div>`;
+    });
+    html += '</div>';
+  } else {
+    html += '<div class="saved-teams-empty">No saved teams.</div>';
+  }
+  html += '<button type="button" class="secondary saved-team-add" onclick="event.stopPropagation(); addSavedTeam()">+ Add new team</button>';
+  menu.innerHTML = html;
+}
+
+function loadSavedTeam(idx) {
+  const teams = readSavedTeams() || [];
+  const team = teams[idx];
+  if (!team) return;
+  applyState(team);
+  closeSavedTeamsMenu();
+  switchTab('builds');
+}
+
+function updateSavedTeam(idx) {
+  const teams = readSavedTeams() || [];
+  const team = teams[idx];
+  if (!team) return;
+  if (!confirm(`Replace "${savedTeamLabel(team)}" with the current team?`)) return;
+  teams[idx] = collectAllState();
+  if (!writeSavedTeams(teams)) return;
+  renderSavedTeamsMenu();
+}
+
+function deleteSavedTeam(idx) {
+  const teams = readSavedTeams() || [];
+  const team = teams[idx];
+  if (!team) return;
+  if (!confirm(`Delete saved team "${savedTeamLabel(team)}"?`)) return;
+  teams.splice(idx, 1);
+  if (!writeSavedTeams(teams)) return;
+  renderSavedTeamsMenu();
+}
+
+function addSavedTeam() {
+  const teams = readSavedTeams() || [];
+  teams.push(collectAllState());
+  if (!writeSavedTeams(teams)) return;
+  renderSavedTeamsMenu();
 }
 
 function collectConfig() {
@@ -1536,26 +1658,44 @@ function switchTab(tab) {
   });
 }
 
-function toggleSettingsMenu() {
-  const menu = document.getElementById('settings-menu');
-  const btn = document.getElementById('settings-menu-btn');
-  const open = menu.classList.toggle('hidden') === false;
+function setMenuOpen(menuId, btnId, open) {
+  const menu = document.getElementById(menuId);
+  const btn = document.getElementById(btnId);
+  if (!menu || !btn) return;
+  menu.classList.toggle('hidden', !open);
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
+function toggleSettingsMenu() {
+  const open = document.getElementById('settings-menu').classList.contains('hidden');
+  closeSavedTeamsMenu();
+  setMenuOpen('settings-menu', 'settings-menu-btn', open);
+}
+
 function closeSettingsMenu() {
-  const menu = document.getElementById('settings-menu');
-  const btn = document.getElementById('settings-menu-btn');
-  if (menu.classList.contains('hidden')) return;
-  menu.classList.add('hidden');
-  btn.setAttribute('aria-expanded', 'false');
+  setMenuOpen('settings-menu', 'settings-menu-btn', false);
+}
+
+function toggleSavedTeamsMenu() {
+  const open = document.getElementById('saved-teams-menu').classList.contains('hidden');
+  closeSettingsMenu();
+  setMenuOpen('saved-teams-menu', 'saved-teams-menu-btn', open);
+  if (open) renderSavedTeamsMenu();
+}
+
+function closeSavedTeamsMenu() {
+  setMenuOpen('saved-teams-menu', 'saved-teams-menu-btn', false);
 }
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.menu-wrap')) closeSettingsMenu();
+  if (!e.target.closest('.team-menu-wrap')) closeSavedTeamsMenu();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeSettingsMenu();
+  if (e.key === 'Escape') {
+    closeSettingsMenu();
+    closeSavedTeamsMenu();
+  }
 });
 document.getElementById('settings-menu').addEventListener('click', (e) => {
   if (e.target.closest('button')) closeSettingsMenu();
@@ -1604,6 +1744,7 @@ actionTableEl.addEventListener('keydown', (e) => {
 });
 
 buildSlots();
+initSavedTeams();
 applyState(DEFAULT_STATE);
 applyState(readStoredState(STORAGE_KEYS.defaultTeam));
 applyState(readStoredState(STORAGE_KEYS.builds));
